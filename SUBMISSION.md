@@ -2,7 +2,7 @@
 
 **Theme:** Theme 3 · Agentic fraud detection
 **One line:** Account takeover leaves a trail across accounts; Tripwire's agents share it through Meko.
-**Repository:** https://github.com/<your-account>/tripwire
+**Repository:** https://github.com/Rokit12/tripwire
 **Demo video:** [docs/demo/tripwire.mp4](docs/demo/tripwire.mp4)
 
 ## Problem
