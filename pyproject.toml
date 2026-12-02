@@ -1,0 +1,14 @@
+[project]
+name = "tripwire"
+version = "0.1.0"
+description = "Tripwire: remember the attacker: multi-agent app on Meko (Yugabyte's context engine)"
+requires-python = ">=3.10"
+dependencies = ["fastapi>=0.110", "uvicorn>=0.29", "httpx>=0.27", "pydantic>=2", "anthropic>=0.40", "networkx>=3.2"]
+
+[project.optional-dependencies]
+yugabyte = ["psycopg[binary]>=3.1"]
+dev = ["pytest>=8", "playwright>=1.40"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests", "tripwire"]

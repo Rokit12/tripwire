@@ -1,0 +1,417 @@
+"""Tripwire — Theme 3, "Remember the Attacker"."""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import time
+from collections import defaultdict
+from pathlib import Path
+
+from mekokit import App, Ctx, Scope, kb, trusted
+from mekokit.explain import walkthrough
+
+from .agents import (CHANNELS, PAT, SENSITIVE, SIG, ChannelAgent, SignalBus, decide, indicators, pattern_matches)
+from .stream import build as build_stream
+
+HERE = Path(__file__).parent
+ALWAYS_CHECK = {"change_phone", "reset_2fa", "change_address", "password_reset", "payee_add", "device_enrolled"}
+
+
+
+def attack_rings(incidents: dict[str, list[str]]) -> list[dict]:
+    """Group confirmed incidents into attacker rings: a graph of incidents and the infrastructure they
+    used (networks, phones, payees); each connected component is one ring. Script words link nothing
+    (many unrelated attackers use the same lines), but stay in the ring's pattern."""
+    import networkx as nx
+    g = nx.Graph()
+    for a, ind in incidents.items():
+        if not ind:
+            continue
+        g.add_node(("incident", a))
+        for i in ind:
+            if not i.startswith("script:"):
+                g.add_edge(("incident", a), ("infra", i))
+    rings = []
+    for comp in nx.connected_components(g):
+        inc = sorted(n[1] for n in comp if n[0] == "incident")
+        if not inc:
+            continue
+        links = sorted(n[1] for n in comp if n[0] == "infra" and g.degree(n) > 1)
+        infra = sorted({i for a in inc for i in incidents[a]})
+        rings.append({"incidents": inc, "infrastructure": infra, "links": links})
+    return sorted(rings, key=lambda r: r["incidents"])
+
+
+class Tripwire(App):
+    slug = "tripwire"
+    name = "Tripwire"
+    theme = "Theme 3 · Agentic fraud detection"
+    tagline = "account takeover leaves a trail; our agents share it"
+    feed_title = "Decisions"
+    steps = [
+        {"id": "playbook", "label": "Load ATO playbook", "sub": "patterns datapack KB"},
+        {"id": "week1", "label": "Stream week 1", "sub": "~1,000 events, unseen attackers"},
+        {"id": "analyst", "label": "Analyst confirms incidents", "sub": "→ confirmed patterns"},
+        {"id": "week2", "label": "Stream week 2", "sub": "same groups, new victims & devices"},
+        {"id": "baseline", "label": "Same stream, no sharing", "sub": "agents decide alone", "primary": False},
+    ]
+    metric_columns = ["No sharing · wk1", "No sharing · wk2", "Meko · wk1", "Meko · wk2"]
+
+    def __init__(self, ctx: Ctx, max_events: int | None = None):
+        super().__init__(ctx)
+        self.events = build_stream()
+        if max_events:
+            keep = {e["id"] for e in self.events if e["label"] == "fraud"}
+            legit = [e for e in self.events if e["label"] != "fraud"][: max(0, max_events - len(keep))]
+            keep |= {e["id"] for e in legit}
+            self.events = [e for e in self.events if e["id"] in keep]
+        self.scopes = {c: Scope(self.meko, f"tripwire:{c}", read={SIG, PAT}, write={SIG}) for c in CHANNELS}
+        self.scopes["guardian"] = Scope(self.meko, "tripwire:guardian", read={SIG, PAT})
+        self.scopes["analyst"] = Scope(self.meko, "tripwire:analyst", read={SIG, PAT}, write={PAT})
+        Path(ctx.s.data_dir).mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(str(Path(ctx.s.data_dir) / "tripwire.db"), check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("""CREATE TABLE IF NOT EXISTS decisions(mode TEXT, id TEXT, week INTEGER, action TEXT, risk REAL,
+                           label TEXT, attack TEXT, step INTEGER, data TEXT, case_id TEXT, PRIMARY KEY(mode, id))""")
+        self.db.execute("CREATE TABLE IF NOT EXISTS skipped(mode TEXT, id TEXT, attack TEXT, PRIMARY KEY(mode, id))")
+        self._fresh_state()
+
+    def _fresh_state(self) -> None:
+        self.state = {m: {"agents": {c: ChannelAgent(c) for c in CHANNELS}, "stopped": {}} for m in ("meko", "baseline")}
+        self.bus = SignalBus(self.meko)
+        self._patterns: dict[str, dict] = {}
+
+    def meta(self) -> dict:
+        return {**super().meta(), "feed_title": self.feed_title}
+
+    # -- actions --------------------------------------------------------------------------
+    def do_playbook(self, _: dict) -> dict:
+        return kb.seed(self.meko, PAT, {"ato_playbook.md": (HERE / "kb" / "ato_playbook.md").read_text()}, "tripwire:librarian")
+
+    def do_week1(self, _: dict) -> None:
+        self._stream("meko", 1)
+
+    def do_week2(self, _: dict) -> None:
+        self._stream("meko", 2)
+
+    def do_baseline(self, _: dict) -> None:
+        self._stream("baseline", 1)
+        self._stream("baseline", 2)
+
+    def reset(self) -> None:
+        self.db.execute("DELETE FROM decisions")
+        self.db.execute("DELETE FROM skipped")
+        self.db.commit()
+        self._fresh_state()
+        for dp, agents in ((SIG, {f"tripwire:{c}" for c in CHANNELS}), (PAT, {"tripwire:analyst"})):
+            self.meko.delete_memories(dp, agents)
+
+    # -- the stream -------------------------------------------------------------------------
+    def _stream(self, mode: str, week: int) -> None:
+        evs = [e for e in self.events if e["week"] == week]
+        st = self.state[mode]
+        st["signal_logs"] = {}
+        for i, e in enumerate(evs):
+            if i % 25 == 0:
+                self.progress(f"{'Meko' if mode == 'meko' else 'no sharing'} · week {week}", i, len(evs))
+            if e["attack"] and e["attack"] in st["stopped"]:
+                self.db.execute("INSERT OR REPLACE INTO skipped VALUES(?,?,?)", (mode, e["id"], e["attack"]))
+                continue  # the attacker was stopped earlier in the chain
+            self.process(e, mode)
+        self.db.commit()
+
+    def process(self, e: dict, mode: str) -> dict | None:
+        st = self.state[mode]
+        sig = st["agents"][e["channel"]].observe(e)
+        sensitive = e["action"] in SENSITIVE
+        if not sensitive and not sig:
+            return None
+        if mode == "baseline":
+            # each channel agent decides alone, from its own channel only
+            signals = [{"memory": "", "metadata": {"channel": e["channel"], "severity": sig["severity"]}}] if sig else []
+            d = decide(e, signals, []) if sensitive else {"action": "allow", "risk": sig["severity"], "channels": [e["channel"]], "why": [sig["detail"]]}
+            return self._record(mode, e, d, None, {"own_signal": sig})
+
+        needs_meko = sig is not None or e["action"] in ALWAYS_CHECK or (e["action"] == "transfer" and e["amount"] >= 1000)
+        if not needs_meko:
+            return self._record(mode, e, {"action": "allow", "risk": 0.0, "channels": [], "why": ["routine, no signals"]}, None, {})
+        if not sensitive:
+            # signal-only events go to one signal-log trace per channel agent (one Meko message
+            # per flush instead of one per event; each signal is also a memory with its event id)
+            logs = st.setdefault("signal_logs", {})
+            if e["channel"] not in logs:
+                logs[e["channel"]] = self.tracer.case(f"signals:{e['channel']}:w{e['week']}", f"{e['channel']} agent signal log · week {e['week']}")
+            case = logs[e["channel"]]
+            agent = f"{e['channel']}_agent"
+            case.step(agent, f"observe {e['action']} · {e['id']}", {k: e[k] for k in ("id", "account", "action", "device", "net", "country") if e.get(k)},
+                      sig, sig["detail"])
+            recent = [m for m in self.bus.recent.get(e["account"], [])
+                      if m["metadata"]["channel"] == e["channel"] and e["ts"] - m["metadata"]["ts"] < 3600]
+            if not recent or sig["severity"] > max(m["metadata"]["severity"] for m in recent):
+                mid = self.bus.write(self.scopes[e["channel"]], e, sig, case)
+                case.step(agent, f"share risk signal · {e['account']}", {"datapack": SIG}, {"memory_id": mid},
+                          f"wrote RISK SIGNAL for {e['account']}", kind="memory_write")
+            return self._record(mode, e, {"action": "allow", "risk": sig["severity"], "channels": [e["channel"]], "why": [sig["detail"]]},
+                                None, {"own_signal": sig})
+        case = self.tracer.case(e["id"], f"{e['id']} {e['action']} · {e['account']}")
+        t0 = time.perf_counter()
+        agent = f"{e['channel']}_agent"
+        case.step(agent, f"observe {e['action']}", {k: e[k] for k in ("id", "account", "action", "device", "net", "country", "amount", "payee", "text") if e.get(k)},
+                  sig or {"signal": None}, sig["detail"] if sig else "nothing unusual on this channel")
+        if sig:
+            # dedupe: one signal per account+channel per hour
+            recent = [m for m in self.bus.recent.get(e["account"], [])
+                      if m["metadata"]["channel"] == e["channel"] and e["ts"] - m["metadata"]["ts"] < 3600]
+            if not recent or sig["severity"] > max(m["metadata"]["severity"] for m in recent):
+                mid = self.bus.write(self.scopes[e["channel"]], e, sig, case)
+                case.step(agent, "share risk signal", {"datapack": SIG}, {"memory_id": mid},
+                          f"wrote RISK SIGNAL for {e['account']} so every channel agent can see it", kind="memory_write")
+        if not sensitive:
+            case.close()
+            return self._record(mode, e, {"action": "allow", "risk": sig["severity"], "channels": [e["channel"]], "why": [sig["detail"]]},
+                                case.id, {"own_signal": sig})
+        g = self.scopes["guardian"]
+        t1 = time.perf_counter()
+        signals = self.bus.read(g, e, case)
+        case.step("guardian", "read cross-channel signals", {"query": f"RISK SIGNAL acct:{e['account']}", "datapack": SIG},
+                  [{"id": s["id"], "by": s["agent_id"], "via": s["via"], "text": s["memory"]} for s in signals],
+                  f"{len(signals)} signal(s) on this account in 48h from: "
+                  + (", ".join(sorted({s['agent_id'].split(':')[-1] for s in signals})) or "no channel"),
+                  kind="retrieval", ms=(time.perf_counter() - t1) * 1000)
+        t2 = time.perf_counter()
+        ind = [i for i in indicators(e) if not i.startswith(("acct:", "dev:"))]
+        # With separate datapacks the patterns rank first. If signals and patterns share one physical
+        # datapack (e.g. MEKO_DATAPACK_MAP on an account that can't create more), signals carrying the
+        # same indicators crowd them out (measured live: patterns at ranks 12 and 22), so look deeper.
+        shared = self.meko.dp(PAT) == self.meko.dp(SIG)
+        res = g.context_search("CONFIRMED ATTACK PATTERN " + " ".join(ind) + f" {e['action']}", PAT, case, limit=30 if shared else 8)
+        pats = pattern_matches(e, res)
+        case.step("guardian", "recall past attacks", {"query_indicators": ind, "datapack": PAT},
+                  {"patterns": pats, "playbook": [kb.source_of(k.get("chunk_text", "")) for k in res["knowledge"]]},
+                  f"matches {len(pats)} confirmed pattern(s)" + (f" on {', '.join(pats[0]['matched'])}" if pats else ""),
+                  kind="retrieval", ms=(time.perf_counter() - t2) * 1000)
+        d = decide(e, signals, pats)
+        case.step("guardian", f"decide: {d['action'].upper()}", {"risk": d["risk"], "channels": d["channels"]}, d,
+                  f"{d['action'].upper()} (risk {d['risk']:.2f}): " + "; ".join(d["why"]),
+                  ms=(time.perf_counter() - t0) * 1000)
+        case.close()
+        return self._record(mode, e, d, case.id, {"own_signal": sig, "signals": len(signals), "patterns": pats[:2]})
+
+    def _record(self, mode: str, e: dict, d: dict, case_id: str | None, extra: dict) -> dict:
+        st = self.state[mode]
+        if e["attack"]:
+            hijacked = st.setdefault("hijacked", set())
+            if d["action"] == "block" or (d["action"] == "step_up" and e["attack"] not in hijacked):
+                st["stopped"][e["attack"]] = e["step"]
+            elif d["action"] == "step_up":
+                # the step-up goes to the phone/2FA on file, which the attacker now controls
+                d = {**d, "bypassed": True, "why": d["why"] + ["step-up bypassed: attacker already controls account recovery"]}
+            if d["action"] in ("allow",) or d.get("bypassed"):
+                if e["action"] in ("change_phone", "reset_2fa", "password_reset"):
+                    hijacked.add(e["attack"])
+        rec = {**extra, "decision": d, "event": e}
+        self.db.execute("INSERT OR REPLACE INTO decisions VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        (mode, e["id"], e["week"], d["action"], d["risk"], e["label"], e["attack"], e["step"],
+                         json.dumps(rec, default=str), case_id))
+        return rec
+
+    # -- analyst --------------------------------------------------------------------------
+    def do_analyst(self, _: dict) -> dict:
+        """Confirm week-1 incidents (blocked/stepped-up attempts plus customer-reported
+        takeovers), find attacker rings with a graph, and store each ring's infrastructure
+        as one confirmed pattern."""
+        attacks = sorted({e["attack"] for e in self.events if e["week"] == 1 and e["attack"]})
+        sc = self.scopes["analyst"]
+        incidents: dict[str, list[str]] = {}
+        for a in attacks:
+            evs = [json.loads(r["data"])["event"] for r in self.db.execute(
+                "SELECT data FROM decisions WHERE mode='meko' AND attack=?", (a,))]
+            if not evs:
+                continue
+            counts: dict[str, int] = defaultdict(int)
+            for e in evs:
+                for i in indicators(e):
+                    if not i.startswith(("acct:", "dev:")):
+                        counts[i] += 1
+            incidents[a] = sorted(i for i, n in counts.items() if n >= 2 or i.startswith(("payee:", "phone:", "script:")))
+        rings = attack_rings(incidents)
+        out = []
+        for a in [a for a, ind in incidents.items() if not ind]:
+            case = self.tracer.case(f"confirm:{a}", f"analyst confirms {a.split('-')[0]} incident")
+            case.step("analyst", "confirm incident", {"attack": a}, {"indicators": [], "action": "none"},
+                      f"confirmed {a}, but it was stopped before showing reusable infrastructure: nothing to remember", kind="tool")
+            out.append({"attack": a, "indicators": [], "action": "none"})
+        for ring in rings:
+            name = ring["incidents"][0]
+            case = self.tracer.case(f"confirm:{name}", f"analyst confirms ring of {len(ring['incidents'])} incident(s)")
+            ind = ring["infrastructure"]
+            case.step("analyst", "find attacker ring", {"incidents": ring["incidents"]},
+                      {"shared_links": ring["links"], "infrastructure": ind},
+                      f"{len(ring['incidents'])} incident(s) joined into one ring through shared "
+                      f"{', '.join(ring['links']) or 'infrastructure'} (NetworkX connected component)", kind="tool")
+            existing = next((p for p in self._patterns.values() if set(p["ind"]) & set(ind)), None)
+            if existing:
+                existing["ind"] = sorted(set(existing["ind"]) | set(ind))
+                existing["cases"] = sorted(set(existing["cases"]) | set(ring["incidents"]))
+                text = self._pattern_text(existing)
+                sc.update(existing["id"], text, PAT, case)
+                act, mid = "memory_update", existing["id"]
+            else:
+                p = {"ind": ind, "cases": ring["incidents"]}
+                text = self._pattern_text(p)
+                mid = sc.remember(text, PAT, case, {"kind": "confirmed_pattern", "indicators": ind})
+                p["id"] = mid
+                self._patterns[mid] = p
+                act = "memory_add"
+            case.artifact("ring.json", json.dumps(ring, indent=1).encode())
+            case.step("analyst", "confirm incident", {"attack": ring["incidents"], "events": len(ring["incidents"])},
+                      {"indicators": ind, "action": act, "memory_id": mid},
+                      f"confirmed {', '.join(ring['incidents'])}; attacker infrastructure {' '.join(ind)} → {act}", kind="memory_write")
+            out += [{"attack": a, "indicators": ind, "action": act, "ring": name} for a in ring["incidents"]]
+        return {"confirmed": len(out), "rings": len(rings)}
+
+    @staticmethod
+    def _pattern_text(p: dict) -> str:
+        return (f"CONFIRMED ATTACK PATTERN — account takeover; attacker infrastructure: {' '.join(p['ind'])}. "
+                f"Confirmed incidents: {', '.join(p['cases'])}. The victim accounts are not indicators.")
+
+    # -- metrics ------------------------------------------------------------------------------
+    def metrics(self) -> list[dict]:
+        chains: dict[str, dict] = {}
+        for e in self.events:
+            if e["attack"]:
+                c = chains.setdefault(e["attack"], {"week": e["week"], "last": 0, "amount": 0.0})
+                c["last"] = max(c["last"], e["step"])
+                if e.get("completes"):
+                    c["amount"] = e["amount"]
+        cols = {}
+        for mode, label in (("baseline", "No sharing"), ("meko", "Meko")):
+            for wk in (1, 2):
+                rows = [dict(r) for r in self.db.execute("SELECT mode, id, action, label, attack, step FROM decisions WHERE mode=? AND week=?", (mode, wk))]
+                if not rows:
+                    continue
+                # from the stored decisions (not process state), so the scoreboard survives restarts
+                stopped = {}
+                for d in self.db.execute("SELECT attack, step, action, data FROM decisions WHERE mode=? AND attack!='' ORDER BY id", (mode,)):
+                    if d["attack"] in stopped:
+                        continue
+                    if d["action"] == "block" or (d["action"] == "step_up" and not json.loads(d["data"])["decision"].get("bypassed")):
+                        stopped[d["attack"]] = d["step"]
+                att = [a for a, c in chains.items() if c["week"] == wk]
+                caught = [a for a in att if a in stopped]
+                early = [chains[a]["last"] - stopped[a] for a in caught]
+                legit = [r for r in rows if r["label"] == "legit"]
+                cols[f"{label} · wk{wk}"] = {
+                    "attacks": len(att), "caught": len(caught), "done": len(att) - len(caught),
+                    "early": round(sum(early) / len(early), 1) if early else 0,
+                    "lost": round(sum(chains[a]["amount"] for a in att if a not in caught), 2),
+                    "fp_step": sum(1 for r in legit if r["action"] == "step_up"),
+                    "fp_block": sum(1 for r in legit if r["action"] == "block"),
+                }
+        def row(label, key, better=None, unit=None):
+            return {"label": label, "values": {k: v[key] for k, v in cols.items()}, **({"better": better} if better else {}), **({"unit": unit} if unit else {})}
+        return [row("Takeover attempts", "attacks"), row("Caught before takeover", "caught", "higher"),
+                row("Takeovers completed", "done", "lower"), row("Avg steps early", "early", "higher"),
+                row("Money lost", "lost", "lower", "$"), row("Legit step-ups", "fp_step", "lower"),
+                row("Legit blocks", "fp_block", "lower"),
+                {"note": "Steps early = attacker steps still remaining in the kill chain when it was stopped (probe → foothold → recovery "
+                         "hijack → payee → transfer). A step-up after the attacker hijacked recovery (phone/2FA/password) is bypassed. "
+                         "'No sharing' = the same channel agents deciding alone, without Meko."}]
+
+    # -- read side ------------------------------------------------------------------------------
+    def items(self) -> list[dict]:
+        tone = {"block": "bad", "step_up": "warn", "allow": "good"}
+        out = []
+        for r in self.db.execute("""SELECT * FROM decisions WHERE mode='meko' AND case_id IS NOT NULL
+                                    AND (action!='allow' OR label='fraud') ORDER BY id DESC"""):
+            d = json.loads(r["data"])
+            e = d["event"]
+            out.append({"id": r["id"], "title": f"{e['action']} · {e['account']}",
+                        "subtitle": f"risk {r['risk']:.2f} · {', '.join(d['decision']['channels']) or '—'}",
+                        "group": f"W{r['week']} {r['id']}", "badge": r["action"].replace("_", "-"), "tone": tone[r["action"]],
+                        "tag": e["attack"].split("-")[0].upper() if e["attack"] else "",
+                        "tag_title": f"simulator ground truth: {e['attack']} step {e['step']}"})
+        return out
+
+    def item(self, item_id: str) -> dict:
+        r = self.db.execute("SELECT * FROM decisions WHERE mode='meko' AND id=?", (item_id,)).fetchone()
+        if not r:
+            return {}
+        d = json.loads(r["data"])
+        e = d["event"]
+        b = self.db.execute("SELECT action FROM decisions WHERE mode='baseline' AND id=?", (item_id,)).fetchone()
+        return {
+            "title": f"{e['action']} · {e['account']} · {e['id']}",
+            "subtitle": f"week {e['week']} · {e['channel']} channel · device {e['device']} · {e['net']}.0/24 · {e['country']} (home {e['home']})",
+            "badge": r["action"].replace("_", "-"), "tone": {"block": "bad", "step_up": "warn", "allow": "good"}[r["action"]],
+            "summary": f"{r['action'].upper()} at risk {r['risk']:.2f}: " + "; ".join(d["decision"]["why"]),
+            "case_id": r["case_id"],
+            "actions": [{"id": "explain", "label": "Explain this decision"}],
+            "sections": [
+                {"title": "Event", "kind": "kv", "data": {k: e[k] for k in ("channel", "action", "amount", "payee", "text") if e.get(k)}},
+                {"title": "Same event, agents not sharing", "kind": "kv",
+                 "data": {"decision without Meko": b["action"] if b else "not reached (attacker already stopped)" if e["attack"] else "allow"}},
+                {"title": "Ground truth (simulator; agents never see it)", "kind": "kv",
+                 "data": {"label": e["label"], "attack": e["attack"] or "—", "kill-chain step": e["step"] or "—"}},
+            ],
+        }
+
+    def item_action(self, item_id: str, name: str, payload: dict):
+        if name != "explain":
+            raise KeyError(name)
+        return self.explain(item_id)
+
+    def explain(self, item_id: str) -> str:
+        r = self.db.execute("SELECT * FROM decisions WHERE mode='meko' AND id=?", (item_id,)).fetchone()
+        d = json.loads(r["data"])
+        e = d["event"]
+        b = self.db.execute("SELECT action FROM decisions WHERE mode='baseline' AND id=?", (item_id,)).fetchone()
+        outcome = (f"{r['action'].upper().replace('_', '-')} of {e['action']} on {e['account']} (risk {r['risk']:.2f}). "
+                   + "; ".join(d["decision"]["why"]) + ". "
+                   + f"Without shared memory the same agents would have answered: {b['action'] if b else 'n/a'}.")
+        plain = self.llm.complete(
+            "You explain fraud-prevention decisions to a non-technical reader, such as a support lead or the account owner. "
+            "In 2 to 4 short sentences, say what was stopped or allowed and why, from the facts only. No jargon, no "
+            "speculation, no customer data beyond the account id.",
+            f"Decision: {outcome}\nSignals and patterns behind it:\n" + "\n".join(f"- {w}" for w in d["decision"]["why"]),
+            lambda: outcome, max_tokens=250)
+        head = f"**In plain words** ({plain.model}): {plain.text.strip()}\n\n" if not plain.estimated else ""
+        return head + walkthrough(self.tracer, r["case_id"], f"{e['action']} on {e['account']} ({item_id}, week {e['week']})", outcome)
+
+    def replay(self, item_id: str) -> dict:
+        r = self.db.execute("SELECT * FROM decisions WHERE mode='meko' AND id=?", (item_id,)).fetchone()
+        if not r or not r["case_id"]:
+            return {"error": "no trace"}
+        steps = self.tracer.from_meko(r["case_id"])
+        sig = next((s for s in steps if s.get("label") == "read cross-channel signals"), None)
+        pat = next((s for s in steps if s.get("label") == "recall past attacks"), None)
+        if not sig or not pat:
+            return {"error": "no guardian decision in this trace"}
+        e = json.loads(r["data"])["event"]
+        signals = [{"memory": s["text"], "metadata": {}} for s in sig["output"]]
+        for s, raw in zip(signals, sig["output"]):
+            m = re.search(r"\[(\w+)\].*severity ([0-9]+(?:\.[0-9]+)?)", raw["text"])
+            if m:
+                s["metadata"] = {"channel": m.group(1), "severity": float(m.group(2))}
+        d = decide(e, signals, pat["output"]["patterns"])
+        return {"source": "meko", "original": r["action"], "replayed": d["action"], "reproduced": d["action"] == r["action"],
+                "note": f"re-ran the guardian on the {len(signals)} signals and {len(pat['output']['patterns'])} patterns recorded in the trace (risk {d['risk']})"}
+
+    def memory_panels(self) -> list[dict]:
+        pats = [m for m in self.meko.memory_get_all(PAT)
+                if trusted(m, {"confirmed_pattern"}, {"tripwire:analyst"}, {"confirmed_pattern": "CONFIRMED ATTACK PATTERN"})]
+        sigs = [m for m in self.meko.memory_get_all(SIG)
+                if trusted(m, {"risk_signal"}, {f"tripwire:{c}" for c in CHANNELS}, {"risk_signal": "RISK SIGNAL"})]
+        return [
+            {"title": "Confirmed attack patterns", "datapack": PAT,
+             "cards": [{"kind": "confirmed pattern", "text": m["memory"], "by": "analyst", "tone": "bad"} for m in pats],
+             "empty": "None yet: run the analyst after week 1."},
+            {"title": f"Risk signals (latest 12 of {len(sigs)})", "datapack": SIG,
+             "cards": [{"kind": "signal", "text": m["memory"], "by": m["agent_id"].split(":")[-1], "tone": "warn"} for m in sigs[:12]],
+             "empty": "No signals yet."},
+        ]
+
+
+def build(settings=None, max_events: int | None = None) -> Tripwire:
+    return Tripwire(Ctx.build("tripwire", settings), max_events)

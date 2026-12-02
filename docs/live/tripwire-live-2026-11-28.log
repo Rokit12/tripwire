@@ -1,0 +1,18 @@
+# tripwire live run on hosted Meko (Standard tier), started 2026-11-28T18:52:47Z
+meko: cloud | events: 2037
+playbook {'added_docs': 1, 'already_present': 0} 4s
+week1 ok 408s
+analyst {'confirmed': 10} 435s
+week2 ok 739s
+baseline ok 739s
+Takeover attempts {'No sharing · wk1': 10, 'No sharing · wk2': 10, 'Meko · wk1': 10, 'Meko · wk2': 10}
+Caught before takeover {'No sharing · wk1': 8, 'No sharing · wk2': 10, 'Meko · wk1': 10, 'Meko · wk2': 10}
+Takeovers completed {'No sharing · wk1': 2, 'No sharing · wk2': 0, 'Meko · wk1': 0, 'Meko · wk2': 0}
+Avg steps early {'No sharing · wk1': 3.1, 'No sharing · wk2': 3.2, 'Meko · wk1': 3.4, 'Meko · wk2': 4.3}
+Money lost {'No sharing · wk1': 14119.26, 'No sharing · wk2': 0, 'Meko · wk1': 0, 'Meko · wk2': 0}
+Legit step-ups {'No sharing · wk1': 0, 'No sharing · wk2': 3, 'Meko · wk1': 6, 'Meko · wk2': 9}
+Legit blocks {'No sharing · wk1': 0, 'No sharing · wk2': 0, 'Meko · wk1': 0, 'Meko · wk2': 0}
+Steps early = attacker steps still remaining in the kill chain when it was stopped (probe → foothold → recovery hijack → payee → transfer). A step-up after the attacker hijacked recovery (phone/2FA/password) is bypassed. 'No sharing' = the same channel agents deciding alone, without Meko. 
+meko calls: {'datapack_search': 3, 'memory_get_all': 3, 'datapack_create': 1, 'memory_add': 164, 'memory_get_by_id': 164, 'memory_promote': 1, 'conversation_create': 234, 'memory_search': 222, 'context_search': 222, 'knowledgebase_search': 222, 'conversation_add_message': 234, 'memory_update': 5} errors: []
+# exit 0 after 741s
+

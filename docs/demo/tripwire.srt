@@ -1,0 +1,79 @@
+1
+00:00:01,139 --> 00:00:01,492
+Tripwire.
+
+2
+00:00:01,492 --> 00:00:06,082
+Account takeover attacks hit many accounts with the same devices, networks and scripts.
+
+3
+00:00:06,082 --> 00:00:08,201
+One agent alone sees one account.
+
+4
+00:00:08,201 --> 00:00:11,732
+Tripwire lets every fraud agent share what it has confirmed.
+
+5
+00:00:11,732 --> 00:00:16,676
+This recording runs on the local Meko stand-in, so it is fast and repeatable.
+
+6
+00:00:16,676 --> 00:00:19,501
+The closing card shows the numbers from the
+
+7
+00:00:19,501 --> 00:00:21,973
+live run on hosted Meko with Claude.
+
+8
+00:00:22,675 --> 00:00:26,579
+First, the account takeover playbook goes into a Meko knowledge base.
+
+9
+00:00:27,281 --> 00:00:29,630
+Week one streams about a thousand events.
+
+10
+00:00:29,630 --> 00:00:32,987
+The attackers are new, so agents rely on the playbook.
+
+11
+00:00:33,687 --> 00:00:35,236
+An analyst confirms incidents.
+
+12
+00:00:35,236 --> 00:00:39,109
+NetworkX links them into attacker rings through shared devices and
+
+13
+00:00:39,109 --> 00:00:42,593
+networks, and the confirmed patterns are saved to Meko.
+
+14
+00:00:43,296 --> 00:00:47,578
+Week two, the same groups return with new victims and new devices.
+
+15
+00:00:47,578 --> 00:00:51,146
+Agents now check confirmed patterns in Meko and block them.
+
+16
+00:00:51,850 --> 00:00:56,170
+The baseline runs the same stream with no sharing, and the agents decide alone.
+
+17
+00:00:56,872 --> 00:00:59,312
+Here is a blocked login, with the confirmed
+
+18
+00:00:59,312 --> 00:01:01,752
+pattern it matched and a plain language explanation.
+
+19
+00:01:02,455 --> 00:01:05,512
+Live, Tripwire found two attacker rings, caught ten of ten
+
+20
+00:01:05,512 --> 00:01:08,263
+takeovers in both weeks, and no money was lost.

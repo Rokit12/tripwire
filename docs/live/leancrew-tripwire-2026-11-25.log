@@ -1,0 +1,27 @@
+=== leancrew · meko cloud
+  index: {'added_docs': 40, 'already_present': 0} (44s)
+  baseline: ok (44s)
+  meko: ok (223s)
+   Runs {'Baseline': 12, 'Meko': 12}
+   Total tokens {'Baseline': 142816, 'Meko': 37013}
+   Tokens / task {'Baseline': 11901, 'Meko': 3084}
+   Latency / task (s) {'Baseline': 11.43, 'Meko': 22.46}
+   Cost (all runs) {'Baseline': 0.5343, 'Meko': 0.2139}
+   Quality {'Baseline': 1.0, 'Meko': 1.0}
+   Token reduction: 74% at quality 100% vs 100%. Tokens = estimated (word/punctuation split, ~4 chars/token) on the exact prompts. Latency = me 
+  calls: {'conversation_add_message': 12, 'context_search': 12, 'memory_search': 12, 'knowledgebase_search': 21, 'memory_add': 185}
+=== tripwire · meko cloud
+  playbook: {'added_docs': 1, 'already_present': 0} (3s)
+  week1: ok (159s)
+  analyst: {'confirmed': 10} (185s)
+  week2: ok (253s)
+  baseline: ok (253s)
+   Takeover attempts {'No sharing · wk1': 10, 'No sharing · wk2': 10, 'Meko · wk1': 10, 'Meko · wk2': 10}
+   Caught before takeover {'No sharing · wk1': 8, 'No sharing · wk2': 10, 'Meko · wk1': 10, 'Meko · wk2': 10}
+   Takeovers completed {'No sharing · wk1': 2, 'No sharing · wk2': 0, 'Meko · wk1': 0, 'Meko · wk2': 0}
+   Avg steps early {'No sharing · wk1': 3.1, 'No sharing · wk2': 3.2, 'Meko · wk1': 3.4, 'Meko · wk2': 3.9}
+   Money lost {'No sharing · wk1': 14119.26, 'No sharing · wk2': 0, 'Meko · wk1': 0, 'Meko · wk2': 0}
+   Legit step-ups {'No sharing · wk1': 0, 'No sharing · wk2': 0, 'Meko · wk1': 0, 'Meko · wk2': 0}
+   Legit blocks {'No sharing · wk1': 0, 'No sharing · wk2': 0, 'Meko · wk1': 0, 'Meko · wk2': 0}
+   Steps early = attacker steps still remaining in the kill chain when it was stopped (probe → foothold → recovery hijack → payee → transfer).  
+  calls: {'conversation_add_message': 70, 'context_search': 58, 'memory_search': 58, 'knowledgebase_search': 58, 'memory_add': 61}
