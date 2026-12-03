@@ -12,7 +12,8 @@ from pathlib import Path
 from mekokit import App, Ctx, Scope, kb, trusted
 from mekokit.explain import walkthrough
 
-from .agents import (CHANNELS, PAT, SENSITIVE, SIG, ChannelAgent, SignalBus, decide, indicators, pattern_matches)
+from .agents import (CHANNELS, PAT, SENSITIVE, SIG, THRESHOLDS, ChannelAgent, SignalBus, decide, indicators,
+                     pattern_matches)
 from .passkeys import Passkeys
 from .stream import build as build_stream
 
@@ -58,9 +59,11 @@ class Tripwire(App):
         {"id": "week2", "label": "Stream week 2", "sub": "same groups, new victims & devices"},
         {"id": "baseline", "label": "Same stream, no sharing", "sub": "agents decide alone", "primary": False},
         {"id": "passkey", "label": "Passkey step-up", "sub": "Face ID / Touch ID instead of SMS codes", "primary": False},
+        {"id": "review", "label": "Claude reviews grey zone", "sub": "may only tighten or flag", "primary": False},
     ]
     metric_columns = ["No sharing · wk1", "No sharing · wk2", "Meko · wk1", "Meko · wk2",
-                      "Passkey only · wk1", "Passkey only · wk2", "Meko + passkey · wk1", "Meko + passkey · wk2"]
+                      "Passkey only · wk1", "Passkey only · wk2", "Meko + passkey · wk1", "Meko + passkey · wk2",
+                      "Meko + Claude review · wk1", "Meko + Claude review · wk2"]
 
     def __init__(self, ctx: Ctx, max_events: int | None = None):
         super().__init__(ctx)
@@ -80,6 +83,8 @@ class Tripwire(App):
                            label TEXT, attack TEXT, step INTEGER, data TEXT, case_id TEXT, PRIMARY KEY(mode, id))""")
         self.db.execute("CREATE TABLE IF NOT EXISTS skipped(mode TEXT, id TEXT, attack TEXT, PRIMARY KEY(mode, id))")
         self.db.execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, before TEXT, after TEXT, verdict TEXT, reason TEXT, "
+                        "model TEXT, tokens INTEGER, case_id TEXT)")
         # biometric step-up (WebAuthn passkeys via py_webauthn); origin must match the page the customer uses
         self.passkeys = Passkeys(self.db, rp_id=os.getenv("TRIPWIRE_RP_ID", "localhost"),
                                  origin=os.getenv("TRIPWIRE_ORIGIN", "http://localhost:8003"))
@@ -113,6 +118,57 @@ class Tripwire(App):
         self.db.execute("INSERT OR REPLACE INTO settings VALUES('passkey_columns', '1')")
         self.db.commit()
         return {"columns": ["Passkey only", "Meko + passkey"], "customer_page": "/passkey"}
+
+    # -- Claude grey-zone reviewer ---------------------------------------------------------------
+    GREY = 0.15  # how close to a cut-off a decision must be for review
+
+    REVIEW_SYSTEM = (
+        "You are a second fraud analyst reviewing one decision an automated guardian made on a sensitive account action. "
+        "You see the event, the guardian's risk score, its reasons, the risk signals other channel agents shared, and any "
+        "confirmed attack patterns it matched. You may only make the decision stricter, or flag it for a human analyst: "
+        "'tighten' turns allow into step-up, and step-up into block; 'flag' keeps the decision but queues it for an analyst; "
+        "'keep' leaves it. A step-up costs a real customer a few seconds; a missed takeover costs their money. Tighten only "
+        "when the facts given point to an attack, not on a hunch. Reply with JSON only: "
+        '{"verdict": "keep" | "tighten" | "flag", "reason": "<one sentence, from the facts given>"}')
+
+    def _grey(self, action: str, risk: float, e: dict) -> bool:
+        su, bl = THRESHOLDS.get(e["action"], (0.5, 0.9))
+        return (action == "allow" and 0 < risk and risk >= su - self.GREY) or (action == "step_up" and risk >= bl - self.GREY)
+
+    def do_review(self, _: dict) -> dict:
+        """Claude reviews the Meko run's grey-zone decisions. It can only tighten or flag, so its effect on the
+        stream is computed exactly from the same decisions (an earlier stop only skips the attack's later moves)."""
+        if not self.llm.enabled:
+            return {"skipped": "needs ANTHROPIC_API_KEY: the reviewer is a model and has no deterministic stand-in"}
+        done = {r["id"] for r in self.db.execute("SELECT id FROM reviews")}
+        n = changed = 0
+        for r in self.db.execute("SELECT * FROM decisions WHERE mode='meko' ORDER BY id").fetchall():
+            d = json.loads(r["data"])
+            e = d["event"]
+            if r["id"] in done or not self._grey(r["action"], d["decision"]["risk"], e):
+                continue
+            seen = {k: v for k, v in e.items() if k not in ("label", "attack", "step")}  # never the ground truth
+            prompt = json.dumps({"event": seen, "guardian": d["decision"],
+                                 "thresholds": dict(zip(("step_up", "block"), THRESHOLDS.get(e["action"], (0.5, 0.9)))),
+                                 "own_channel_signal": d.get("own_signal"), "shared_signals_read": d.get("signals"),
+                                 "matched_patterns": d.get("patterns") or []},
+                                default=str)
+            c = self.llm.complete(self.REVIEW_SYSTEM, prompt, lambda: '{"verdict": "keep", "reason": "reviewer unavailable"}',
+                                  want_json=True, max_tokens=300)
+            v = (c.data or {}).get("verdict", "keep")
+            v = v if v in ("keep", "tighten", "flag") else "keep"
+            after = {"allow": "step_up", "step_up": "block"}.get(r["action"], r["action"]) if v == "tighten" else r["action"]
+            case = self.tracer.case(f"review:{r['id']}", f"grey-zone review · {e['action']} on {e['account']}")
+            case.step("reviewer", f"Claude review: {v.upper()}", {"decision": r["action"], "risk": d["decision"]["risk"]},
+                      {"verdict": v, "after": after, "reason": (c.data or {}).get("reason", "")},
+                      f"{r['action']} → {after}: {(c.data or {}).get('reason', '')}"[:300])
+            case.close()
+            self.db.execute("INSERT OR REPLACE INTO reviews VALUES(?,?,?,?,?,?,?,?)",
+                            (r["id"], r["action"], after, v, (c.data or {}).get("reason", ""), c.model, c.tokens_in + c.tokens_out, case.id))
+            n += 1
+            changed += after != r["action"]
+        self.db.commit()
+        return {"reviewed": n, "tightened": changed, "model": self.llm.label}
 
     def _passkey_columns(self) -> bool:
         return bool(self.db.execute("SELECT 1 FROM settings WHERE key='passkey_columns'").fetchone())
@@ -336,18 +392,27 @@ class Tripwire(App):
         runs = [("baseline", "No sharing", False), ("meko", "Meko", False)]
         if self._passkey_columns():
             runs += [("baseline", "Passkey only", True), ("meko", "Meko + passkey", True)]
+        reviewed = {r["id"]: r["after"] for r in self.db.execute("SELECT id, after FROM reviews")}
+        if reviewed:
+            runs += [("meko", "Meko + Claude review", False)]
         for mode, label, passkey in runs:
+            rv = reviewed if label == "Meko + Claude review" else {}
             for wk in (1, 2):
                 rows = [dict(r) for r in self.db.execute("SELECT mode, id, action, label, attack, step FROM decisions WHERE mode=? AND week=?", (mode, wk))]
                 if not rows:
                     continue
                 # from the stored decisions (not process state), so the scoreboard survives restarts
-                stopped = {}
-                for d in self.db.execute("SELECT attack, step, action, data FROM decisions WHERE mode=? AND attack!='' ORDER BY id", (mode,)):
+                # replays the stream's own rule (see _record): a step-up after the attacker hijacked recovery is
+                # bypassed unless it's a passkey; reviewed decisions use the reviewer's (only ever stricter) action
+                stopped, hijacked = {}, set()
+                for d in self.db.execute("SELECT id, attack, step, action, data FROM decisions WHERE mode=? AND attack!='' ORDER BY id", (mode,)):
                     if d["attack"] in stopped:
                         continue
-                    if d["action"] == "block" or (d["action"] == "step_up" and (passkey or not json.loads(d["data"])["decision"].get("bypassed"))):
+                    act = rv.get(d["id"], d["action"])
+                    if act == "block" or (act == "step_up" and (passkey or d["attack"] not in hijacked)):
                         stopped[d["attack"]] = d["step"]
+                    elif json.loads(d["data"])["event"]["action"] in ("change_phone", "reset_2fa", "password_reset"):
+                        hijacked.add(d["attack"])
                 att = [a for a, c in chains.items() if c["week"] == wk]
                 caught = [a for a in att if a in stopped]
                 early = [chains[a]["last"] - stopped[a] for a in caught]
@@ -356,8 +421,8 @@ class Tripwire(App):
                     "attacks": len(att), "caught": len(caught), "done": len(att) - len(caught),
                     "early": round(sum(early) / len(early), 1) if early else 0,
                     "lost": round(sum(chains[a]["amount"] for a in att if a not in caught), 2),
-                    "fp_step": sum(1 for r in legit if r["action"] == "step_up"),
-                    "fp_block": sum(1 for r in legit if r["action"] == "block"),
+                    "fp_step": sum(1 for r in legit if rv.get(r["id"], r["action"]) == "step_up"),
+                    "fp_block": sum(1 for r in legit if rv.get(r["id"], r["action"]) == "block"),
                 }
         def row(label, key, better=None, unit=None):
             return {"label": label, "values": {k: v[key] for k, v in cols.items()}, **({"better": better} if better else {}), **({"unit": unit} if unit else {})}
@@ -369,7 +434,8 @@ class Tripwire(App):
                          "hijack → payee → transfer). A step-up after the attacker hijacked recovery (phone/2FA/password) is bypassed. "
                          "'+ passkey' = the same decisions, with step-ups answered by a passkey (Face ID / Touch ID) on the customer's "
                          "own device, which a SIM swap can't move, so no step-up is bypassed. Legit step-ups pass with a glance. "
-                         "'No sharing' = the same channel agents deciding alone, without Meko; 'Passkey only' = no sharing, with passkey step-ups."}]
+                         "'No sharing' = the same channel agents deciding alone, without Meko; 'Passkey only' = no sharing, with passkey step-ups. "
+                         "'+ Claude review' = Claude re-reads the grey-zone decisions (near a cut-off) and may only tighten them."}]
 
     # -- read side ------------------------------------------------------------------------------
     def items(self) -> list[dict]:

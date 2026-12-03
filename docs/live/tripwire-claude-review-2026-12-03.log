@@ -1,0 +1,28 @@
+# tripwire full stream + Claude grey-zone review · local Meko stand-in + claude-sonnet-5-5 · 2026-12-03
+meko: local | events: 2037
+playbook {'added_docs': 1, 'already_present': 0} 0s
+week1 ok 2s
+analyst {'confirmed': 10, 'rings': 2} 2s
+week2 ok 3s
+baseline ok 3s
+passkey {'columns': ['Passkey only', 'Meko + passkey'], 'customer_page': '/passkey'} 3s
+review {'reviewed': 100, 'tightened': 44, 'model': 'claude-sonnet-5-5'} 167s
+Takeover attempts {'No sharing · wk1': 10, 'No sharing · wk2': 10, 'Meko · wk1': 10, 'Meko · wk2': 10, 'Passkey only · wk1': 10, 'Passkey only · wk2': 10, 'Meko + passkey · wk1': 10, 'Meko + passkey · wk2': 10, 'Meko + Claude review · wk1': 10, 'Meko + Claude review · wk2': 10}
+Caught before takeover {'No sharing · wk1': 8, 'No sharing · wk2': 10, 'Meko · wk1': 10, 'Meko · wk2': 10, 'Passkey only · wk1': 10, 'Passkey only · wk2': 10, 'Meko + passkey · wk1': 10, 'Meko + passkey · wk2': 10, 'Meko + Claude review · wk1': 10, 'Meko + Claude review · wk2': 10}
+Takeovers completed {'No sharing · wk1': 2, 'No sharing · wk2': 0, 'Meko · wk1': 0, 'Meko · wk2': 0, 'Passkey only · wk1': 0, 'Passkey only · wk2': 0, 'Meko + passkey · wk1': 0, 'Meko + passkey · wk2': 0, 'Meko + Claude review · wk1': 0, 'Meko + Claude review · wk2': 0}
+Avg steps early {'No sharing · wk1': 3.1, 'No sharing · wk2': 3.2, 'Meko · wk1': 3.4, 'Meko · wk2': 4.3, 'Passkey only · wk1': 2.5, 'Passkey only · wk2': 3.2, 'Meko + passkey · wk1': 3.6, 'Meko + passkey · wk2': 4.3, 'Meko + Claude review · wk1': 3.8, 'Meko + Claude review · wk2': 4.6}
+Money lost {'No sharing · wk1': 14119.26, 'No sharing · wk2': 0, 'Meko · wk1': 0, 'Meko · wk2': 0, 'Passkey only · wk1': 0, 'Passkey only · wk2': 0, 'Meko + passkey · wk1': 0, 'Meko + passkey · wk2': 0, 'Meko + Claude review · wk1': 0, 'Meko + Claude review · wk2': 0}
+Legit step-ups {'No sharing · wk1': 0, 'No sharing · wk2': 3, 'Meko · wk1': 6, 'Meko · wk2': 9, 'Passkey only · wk1': 0, 'Passkey only · wk2': 3, 'Meko + passkey · wk1': 6, 'Meko + passkey · wk2': 9, 'Meko + Claude review · wk1': 6, 'Meko + Claude review · wk2': 9}
+Legit blocks {'No sharing · wk1': 0, 'No sharing · wk2': 0, 'Meko · wk1': 0, 'Meko · wk2': 0, 'Passkey only · wk1': 0, 'Passkey only · wk2': 0, 'Meko + passkey · wk1': 0, 'Meko + passkey · wk2': 0, 'Meko + Claude review · wk1': 0, 'Meko + Claude review · wk2': 0}
+Steps early = attacker steps still remaining in the kill chain when it was stopped (probe → foothold → recovery hijack → payee → transfer). A step-up after the attacker hijacked recovery (phone/2FA/password) is bypassed. '+ passkey' = the same decisions, with step-ups answered by a passkey (Face ID / Touch ID) on the customer's own device, which a SIM swap can't move, so no step-up is bypassed. Legit step-ups pass with a glance. 'No sharing' = the same channel agents deciding alone, without Meko; 'Passkey only' = no sharing, with passkey step-ups. '+ Claude review' = Claude re-reads the grey-zone decisions (near a cut-off) and may only tighten them. 
+meko calls: {'datapack_search': 3, 'datapack_create': 3, 'memory_get_all': 3, 'memory_add': 164, 'memory_get_by_id': 164, 'memory_promote': 1, 'conversation_create': 329, 'memory_search': 222, 'context_search': 222, 'conversation_add_message': 329, 'artifact_put': 2} errors: []
+llm: claude-sonnet-5-5 · 100 model calls · 0 fallbacks
+
+# reviews (verdict, ground truth label, before → after, count)
+('tighten', 'fraud', 'allow', 'step_up', 44)
+('keep', 'legit', 'allow', 'allow', 25)
+('flag', 'fraud', 'allow', 'allow', 20)
+('flag', 'legit', 'allow', 'allow', 7)
+('keep', 'legit', 'step_up', 'step_up', 2)
+('keep', 'fraud', 'allow', 'allow', 1)
+('keep', 'fraud', 'step_up', 'step_up', 1)

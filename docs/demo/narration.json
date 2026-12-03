@@ -8,7 +8,7 @@
     "Theme 3 · Agentic fraud detection",
     "Remember the attacker."
    ],
-   "say": "Tripwire. In an account takeover, each fraud agent sees only its own channel. A new device looks harmless. A login from it looks unusual. A support call to change the phone number looks routine. Together, they are a takeover in progress. And the same groups come back with the same networks, phone ranges and scripts."
+   "say": "Tripwire. In an account takeover, each fraud agent sees only its own channel: a new device, a login, a call to change the phone number. Together they are a takeover in progress, and the same groups come back with the same networks, phones and scripts."
   },
   {
    "do": "card",
@@ -17,7 +17,7 @@
     "Share every signal.",
     "Remember every attacker."
    ],
-   "say": "Tripwire makes Meko the fraud team's shared memory. Channel agents write risk signals that a guardian agent reads before every sensitive action. Confirmed attacks become patterns that every agent checks. This recording runs on the offline copy of Meko; the live results, which match it exactly, come at the end."
+   "say": "Tripwire makes Meko the fraud team's shared memory: risk signals across channels, and confirmed attack patterns every agent checks. This recording runs on the offline copy of Meko; live results come at the end."
   },
   {
    "do": "step",
@@ -27,22 +27,22 @@
   {
    "do": "step",
    "step": "week1",
-   "say": "Week one streams in. Login, device, support and transaction agents each write risk signals to Meko. At every sensitive action, the guardian reads all of them and decides to allow, ask for verification, or block."
+   "say": "Week one streams in. Each channel agent writes risk signals to Meko, and at every sensitive action the guardian reads them all and decides: allow, verify, or block."
   },
   {
    "do": "item",
    "match": "ev00116",
-   "say": "Here, a phone number change. The device, login and support signals were each low on their own. Read together from Meko, they add up to a step up check, instead of letting it through."
+   "say": "Here, a phone number change. Each signal was low alone; read together from Meko, they add up to a verification check."
   },
   {
    "do": "step",
    "step": "analyst",
-   "say": "Next, the analyst confirms the incidents and links them with NetworkX. Incidents that share networks, phone numbers or payees form one attacker ring, and each ring becomes a confirmed pattern in Meko, with no victim details."
+   "say": "The analyst links confirmed incidents with NetworkX: incidents sharing networks, phones or payees are one ring, and each ring becomes a pattern in Meko."
   },
   {
    "do": "step",
    "step": "week2",
-   "say": "In week two, the same groups return with new victims and new devices. Now the guardian also checks the confirmed patterns."
+   "say": "In week two, the same groups return with new victims and devices, and the guardian checks the patterns too."
   },
   {
    "do": "item",
@@ -62,12 +62,12 @@
     "record of the earlier attack, the system would have asked for extra",
     "verification instead of blocking outright."
    ],
-   "say": "Every decision is stored as a trace in Meko, and can be explained or replayed. Claude writes the plain language explanation for a non technical reader. The decision itself never depends on the model."
+   "say": "Every decision is a trace in Meko that can be explained or replayed. Claude writes the plain language version."
   },
   {
    "do": "step",
    "step": "baseline",
-   "say": "For comparison, the same stream runs again with no sharing, so each agent decides alone."
+   "say": "For comparison, the same stream runs with no sharing."
   },
   {
    "do": "step",
@@ -101,28 +101,55 @@
     "Avg steps early         {'No sharing · wk2': 3.2, 'Meko · wk2': 4.3}",
     "Legit blocks            0 in every column"
    ],
-   "say": "And here is the full stream on hosted Meko. All two thousand and thirty seven events. NetworkX found two rings among ten confirmed incidents. Every number matched the offline run exactly."
+   "say": "On hosted Meko, the full stream of two thousand and thirty seven events gave exactly the same results: two rings among ten confirmed incidents."
+  },
+  {
+   "do": "term",
+   "title": "python -m tripwire.rba run · RBA login data set · hosted Meko · Dec 3, 2026",
+   "lines": [
+    "# 31M logins synthesized from a Norwegian sign-on service; 141 takeovers labelled by its incident response team",
+    "# models fitted Feb–Jun 2020, frozen; test Jul 2020–Feb 2021 (65 takeovers); same share of real logins challenged",
+    "pattern_writes: 141   daily_syncs: 106",
+    "! login agent alone    caught at 1%: 61.9%   at 5%: 65.0%",
+    "+ + Meko patterns      caught at 1%: 73.8%   at 5%: 80.2%",
+    "* gain at 1%, 95% interval: +1.4 to +21.2 points",
+    "+ learned cut-offs: real users blocked 301 alone → 38 with Meko"
+   ],
+   "say": "We also tested the claim on data we didn't design: a published login data set with a hundred and forty one takeovers confirmed by a real incident response team. With patterns from Meko, the login agent caught seventy four percent of later takeovers, against sixty two percent alone, at the same friction for real users. Cut-offs were learned with scikit learn and Optuna, not set by hand."
+  },
+  {
+   "do": "term",
+   "title": "Claude grey-zone review · full stream · claude-sonnet-5-5 · Dec 3, 2026",
+   "lines": [
+    "review {'reviewed': 100, 'tightened': 44, 'model': 'claude-sonnet-5-5'}",
+    "+ tighten  attack moves     44",
+    "+ tighten  real customers    0",
+    "* flag     for an analyst   27   (20 attacks, 7 customers)",
+    "  keep                      29",
+    "+ Avg steps early  wk1 3.4 → 3.8   wk2 4.3 → 4.6   legit step-ups unchanged"
+   ],
+   "say": "And Claude now does more than explain. It reviews decisions close to a cut off, and may only tighten them. Of a hundred, it tightened forty four, every one an attack move and no real customer, so attacks are stopped earlier."
   },
   {
    "do": "card",
    "title": "Results",
    "lines": [
-    "Live on hosted Meko · week 1: caught 8 → 10, lost $14,119 → $0",
-    "Live on hosted Meko · week 2: stopped earlier, 3.2 → 4.3 moves",
-    "Simulated · passkeys alone also stop all 10, but later (2.5 in wk 1)",
-    "Simulated · Meko + passkey earliest: 3.6 and 4.3 · 0 customers blocked"
+    "Hosted Meko · week 1: caught 8 → 10, lost $14,119 → $0",
+    "Third-party logins · caught at 1% friction: 61.9% → 73.8%",
+    "Simulated · Meko + passkey + Claude review: earliest stops",
+    "0 legitimate customers blocked in the simulator"
    ],
-   "say": "On hosted Meko, sharing signals caught the two week one takeovers that succeed without it, saving fourteen thousand one hundred dollars, and in week two, remembered patterns stopped attacks earlier. In the simulation, passkeys on their own also stop every takeover, but later. Together with Meko, attacks are stopped earliest, and no legitimate customer is ever blocked."
+   "say": "Sharing signals saved fourteen thousand dollars in week one, memory caught more takeovers on outside data, and passkeys and Claude's review stop attacks earlier still."
   },
   {
    "do": "card",
    "title": "What is not done yet",
    "lines": [
-    "The event stream is synthetic, and thresholds were tuned on it",
-    "Passkeys are tested with Chromium's virtual authenticator, not yet on a phone",
-    "Without sharing, week 2 also catches all 10; the gain is stopping them earlier"
+    "The simulator is synthetic and rule-based",
+    "The outside test has 65 takeovers: the interval is wide",
+    "Passkeys are tested in Chromium, not yet on a phone"
    ],
-   "say": "To be clear about the limits: the events are synthetic, and the guardian's thresholds were tuned on them. The passkey check is tested end to end with Chromium's virtual authenticator, not yet on a physical phone. And without sharing, week two still catches all ten attacks; the gain there is stopping them earlier."
+   "say": "The limits: the simulator is synthetic, the outside test has only sixty five takeovers so its interval is wide, and passkeys are tested in Chromium, not yet on a phone."
   },
   {
    "do": "card",
@@ -131,7 +158,7 @@
     "Confirm an attacker once. Every agent remembers them.",
     "github.com/Rokit12/tripwire"
    ],
-   "say": "Tripwire. Confirm an attacker once, and every agent remembers them. The code, tests, live logs and walkthroughs are on GitHub."
+   "say": "Tripwire. Confirm an attacker once, and every agent remembers them. Everything is on GitHub."
   }
  ]
 }

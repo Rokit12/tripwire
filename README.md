@@ -2,7 +2,7 @@
 
 **Theme 3 · Agentic fraud detection.** ~2,000 synthetic events over 14 days across login, device, support and transaction channels for 400 customers, with 20 planted account-takeover attempts from three groups (proxy "vipers", SIM-swappers, credential stuffers). Week 2 brings the same groups back with new victims and devices, reusing infrastructure.
 
-**Key tools:** **NetworkX** (links incidents into attacker rings by shared devices and networks) · **py_webauthn** (passkey step-up: Face ID, Touch ID or fingerprint on the customer's own device, which a SIM swap can't move).
+**Key tools:** **NetworkX** (links incidents into attacker rings by shared devices and networks) · **py_webauthn** (passkey step-up: Face ID, Touch ID or fingerprint on the customer's own device, which a SIM swap can't move) · **RBA login data set** + **Polars** (tested on 31M third-party logins) · **scikit-learn**, **Optuna**, **SHAP** (learned, cost-chosen cut-offs with per-decision explanations) · **Claude** as a grey-zone reviewer that may only tighten.
 
 ## Contents
 
@@ -14,11 +14,14 @@
 6. [Setup](#setup)
 7. [Attacker rings with NetworkX](#attacker-rings-with-networkx)
 8. [Passkey step-up (Face ID, Touch ID) with py_webauthn](#passkey-step-up-face-id-touch-id-with-py_webauthn)
-9. [How it's built](#how-its-built)
-10. [Models](#models)
-11. [What running on hosted Meko taught us](#what-running-on-hosted-meko-taught-us)
-12. [Meko plan limits](#meko-plan-limits)
-13. [Notes](#notes)
+9. [Tested on third-party data: the RBA login data set](#tested-on-third-party-data-the-rba-login-data-set)
+10. [Learned cut-offs instead of hand-set thresholds](#learned-cut-offs-instead-of-hand-set-thresholds)
+11. [Claude as a grey-zone reviewer, measured](#claude-as-a-grey-zone-reviewer-measured)
+12. [How it's built](#how-its-built)
+13. [Models](#models)
+14. [What running on hosted Meko taught us](#what-running-on-hosted-meko-taught-us)
+15. [Meko plan limits](#meko-plan-limits)
+16. [Notes](#notes)
 
 ## Overview
 
@@ -29,6 +32,7 @@
 | login / device / support / transaction agents | see only their own channel; write `RISK SIGNAL`s to `tripwire-signals` |
 | guardian | at each sensitive action reads every channel's signals + `CONFIRMED ATTACK PATTERN`s from `tripwire-patterns`, decides **allow / step-up / block**, explains why |
 | analyst | turns confirmed incidents into patterns (attacker networks, mule payees, phone ranges, support scripts), never victim details |
+| reviewer | Claude re-reads grey-zone decisions (within 0.15 of a cut-off) and may only tighten them or flag them for an analyst |
 | auth | runs the guardian's step-ups as passkey checks (Face ID / Touch ID via WebAuthn); a failed check becomes a `RISK SIGNAL [auth]` in `tripwire-signals` |
 
 Raw signals and confirmed patterns are in **separate datapacks**; only signals and patterns are saved as memories. The ATO playbook is in the patterns KB. A step-up after the attacker has hijacked recovery (phone, 2FA, password) is bypassed, as in real takeovers.
@@ -66,14 +70,14 @@ Three decisions explained from their Meko traces: [WALKTHROUGHS.md](WALKTHROUGHS
 
 ## Live with Claude on hosted Meko
 
-Nov 29, 2026: hosted Meko (Standard tier) with `claude-sonnet-5-5` configured, [log](docs/live/tripwire-live-claude-2026-11-29.log). The detection run itself makes no model calls (the log shows `0 model calls`), because every decision is deterministic; Claude writes the plain-language explanations, on demand in the dashboard and in the walkthroughs.
+Nov 29, 2026: hosted Meko (Standard tier) with `claude-sonnet-5-5` configured, [log](docs/live/tripwire-live-claude-2026-11-29.log). The detection run itself makes no model calls (the log shows `0 model calls`), because the guardian's decisions are deterministic; Claude writes the plain-language explanations, on demand in the dashboard and in the walkthroughs, and reviews grey-zone decisions as a separate, measured step (see [Claude as a grey-zone reviewer](#claude-as-a-grey-zone-reviewer-measured)).
 
 Same detection results as every earlier run: 10/10 attacks caught before takeover each week with Meko, against 8 and 10 without; week 2 caught 4.3 steps early. The three walkthroughs in [WALKTHROUGHS.md](tripwire/WALKTHROUGHS.md) were regenerated from this run's live traces and now open with the model's plain-language explanation of each decision.
 
 **Dec 1 rerun with the NetworkX ring analyst** ([log](docs/live/tripwire-live-claude-2026-12-01.log)): the graph found the same 2 attacker rings among 10 confirmed incidents on hosted Meko; detection identical (10/10 both weeks, $0 lost, week 2 caught 4.3 steps early).
 
 ## Demo video
-[docs/demo/tripwire.mp4](docs/demo/tripwire.mp4): 3:43, narrated and captioned, including the passkey step-up. Regenerate it with:
+[docs/demo/tripwire.mp4](docs/demo/tripwire.mp4): 3:25, narrated and captioned, including the passkey step-up, the third-party test and Claude's review. Regenerate it with:
 ```bash
 python scripts/demo_video.py          # add --live to record against hosted Meko and the model
 ```
@@ -118,6 +122,55 @@ A step-up used to be a code sent to the phone or 2FA on file. Once a SIM swapper
 **In the simulation**, a passkey changes no agent decision, only whether a step-up can be bypassed, so the "+ passkey" columns are computed exactly from the same stored decisions rather than from a second run.
 
 **Not done yet:** tested with Chromium's virtual authenticator, not on a physical phone, and not on hosted Meko. Deploying it needs HTTPS (browsers allow WebAuthn without it only on `localhost`): set `TRIPWIRE_RP_ID` to your domain and `TRIPWIRE_ORIGIN` to the page's exact origin.
+
+## Tested on third-party data: the RBA login data set
+
+The simulator's week-2 attackers are easy enough that agents without sharing also catch all 10, so it can't show memory catching *more*. So Tripwire's login agent was replayed on a data set we didn't design: the **RBA login data set** (Wiefling, Jørgensen, Thunem, Lo Iacono, *ACM TOPS* 2022, [das-group/rba-dataset](https://github.com/das-group/rba-dataset), CC BY 4.0). It was synthesized from 31M login attempts at a large Norwegian single sign-on service, Feb 2020 to Feb 2021, with an *Is Account Takeover* label from that service's incident response team. Its authors warn the values are artificial and not for production use; here it only tests a claim.
+
+**Setup** (`python -m tripwire.rba prepare --csv rba-dataset.csv`, then `run`):
+- Every user with a takeover plus a 1-in-50 sample of the rest: 343,418 logins from 86,361 users, all 141 takeovers. One account with 14,025,899 logins (almost all failed, a credential-stuffing target) is excluded from both arms.
+- **Login agent alone:** scores each login against the user's own earlier logins (new IP, network, country, browser, OS, device).
+- **+ Meko:** when the incident-response label confirms a takeover, the analyst writes its attacker infrastructure (IP, network, browser string) to the Meko datapack `tripwire-rba-patterns`. It becomes usable 24 hours later; the login agent syncs patterns from Meko on each day something new was published.
+- Models are fitted on Feb–Jun 2020 only and frozen; the test period is Jul 2020–Feb 2021 (65 takeovers). Both arms get identical treatment, and they're compared **at the same share of real logins challenged**, so a gain can't come from challenging more people.
+
+**Results on hosted Meko** (Dec 3, 2026, 141 pattern writes, 106 syncs, identical to the local run; [result](docs/live/rba-replay-hosted-2026-12-03.json), [log](docs/live/rba-replay-hosted-2026-12-03.log)):
+
+| Takeovers caught, test period | Login agent alone | + Meko patterns | Gain, 95% interval |
+|---|---:|---:|---:|
+| at 1% of real logins challenged | 61.9% | **73.8%** | +1.4% to +21.2% |
+| at 5% | 65.0% | **80.2%** | +5.6% to +25.2% |
+| at 10% | 69.0% | **82.6%** | |
+
+The interval comes from resampling the test period 1,000 times. It stays above zero, but it is wide: there are only 65 test takeovers. A confirmed pattern (same network and browser string) matched 41.5% of test-period takeovers and 0.1% of real logins.
+
+## Learned cut-offs instead of hand-set thresholds
+
+In the replay, nothing is hand-tuned. **scikit-learn** fits the risk model (Optuna chose gradient boosting for both arms) on Feb–Apr 2020 and picks its settings on May–Jun. **Optuna** then picks the step-up and block cut-offs against a stated cost: a missed takeover costs 100, a real customer stepped up 1, a real customer blocked 25. The models are frozen with a hash ([models/rba_models.json](models/rba_models.json)) and scored once on the test period. **SHAP** gives each decision its feature contributions.
+
+| With the learned cut-offs, test period | Login agent alone | + Meko patterns |
+|---|---:|---:|
+| Takeovers stopped | 40/65 | **42/65** |
+| Real logins stepped up | 0.60% | **0.33%** |
+| Real logins blocked | 301 | **38** |
+| Total cost | 10,996 | **3,915** |
+
+For comparison, the same agent with hand-set weights caught 0.8% at 1% friction alone and 54.8% with Meko: hand-set weights made the baseline look far worse than it is, so the learned numbers are the ones we report.
+
+The simulator keeps its rule-based guardian: its 20 planted attacks are too few to learn cut-offs from, so learned cut-offs are shown where there is data for them.
+
+## Claude as a grey-zone reviewer, measured
+
+Beyond explaining, Claude now reviews the guardian's **grey-zone** decisions: those within 0.15 of a cut-off. It sees the event (never the simulator's ground truth), the risk score, the reasons, the shared-signal count and any matched pattern, and returns `keep`, `tighten` (allow → step-up, step-up → block) or `flag` (queue for an analyst). The code refuses anything else, so it can never loosen a decision. Because it only ever tightens, its effect is computed exactly from the same decisions, like the passkey columns. Dashboard step 7, **Claude reviews grey zone**, runs it (it needs `ANTHROPIC_API_KEY`).
+
+Full stream, local Meko stand-in plus `claude-sonnet-5-5` (Dec 3, 2026, 100 model calls, 0 fallbacks, [log](docs/live/tripwire-claude-review-2026-12-03.log)):
+
+| | Meko · wk1 | Meko + Claude review · wk1 | Meko · wk2 | Meko + Claude review · wk2 |
+|---|---:|---:|---:|---:|
+| Caught before takeover | 10 | 10 | 10 | 10 |
+| Avg steps early | 3.4 | **3.8** | 4.3 | **4.6** |
+| Legit step-ups | 6 | 6 | 9 | 9 |
+
+Of 100 grey-zone decisions, Claude tightened 44, all of them attack moves (many were credential-stuffing logins: several failed logins from different networks in an hour), and tightened no real customer. It flagged 27 for an analyst (20 attacks, 7 real customers) and kept 29. One run; the stream is synthetic.
 
 ## How it's built
 

@@ -7,4 +7,9 @@ psycopg[binary]>=3.1
 pytest>=8
 networkx>=3.2
 webauthn>=2.0        # passkey step-up (py_webauthn, Duo Security)
+# RBA replay and learned cut-offs (python -m tripwire.rba):
+polars>=1.0
+scikit-learn>=1.4
+optuna>=3.6
+shap>=0.45
 # playwright>=1.40   # optional: the end-to-end passkey test and the demo video (then: playwright install chromium)

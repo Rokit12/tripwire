@@ -1,0 +1,215 @@
+{
+ "meko": "cloud",
+ "sample": {
+  "rows": 343418,
+  "users": 86361,
+  "takeovers": 141,
+  "keep_one_in": 50,
+  "excluded_accounts": 1,
+  "excluded_logins": 14025899
+ },
+ "pattern_writes": 141,
+ "daily_syncs": 106,
+ "replay_s": 128,
+ "hand_set_weights": {
+  "logins": 211329,
+  "takeovers": 65,
+  "alone": {
+   "1%": 0.008,
+   "2%": 0.016,
+   "5%": 0.04,
+   "10%": 0.08
+  },
+  "with_meko": {
+   "1%": 0.548,
+   "2%": 0.562,
+   "5%": 0.604,
+   "10%": 0.643
+  },
+  "memory_only_hits": 36
+ },
+ "learned": {
+  "alone": {
+   "model": {
+    "kind": "boosting",
+    "depth": 4,
+    "lr": 0.048875937985556096,
+    "leaf": 345,
+    "l2": 0.0014298540752625314
+   },
+   "sha256": "8d42ae8e63f829ac",
+   "val_average_precision": 0.061,
+   "test_average_precision": 0.019,
+   "caught_at_equal_friction": {
+    "1%": 0.619,
+    "2%": 0.627,
+    "5%": 0.65,
+    "10%": 0.69
+   },
+   "with_learned_cutoffs": {
+    "takeovers_stopped": "40/65",
+    "takeovers_blocked_outright": 10,
+    "legit_step_up_rate": 0.006,
+    "legit_blocks": 301,
+    "cost": 10996.0
+   },
+   "cutoffs": {
+    "step_up": 0.554000449172192,
+    "block": 0.9864665228508948,
+    "train_cost": 8357.0
+   }
+  },
+  "with_meko": {
+   "model": {
+    "kind": "boosting",
+    "depth": 3,
+    "lr": 0.06559419428558232,
+    "leaf": 387,
+    "l2": 0.0025596420901526653
+   },
+   "sha256": "69c9f38e22980bda",
+   "val_average_precision": 0.431,
+   "test_average_precision": 0.063,
+   "caught_at_equal_friction": {
+    "1%": 0.738,
+    "2%": 0.769,
+    "5%": 0.802,
+    "10%": 0.826
+   },
+   "with_learned_cutoffs": {
+    "takeovers_stopped": "42/65",
+    "takeovers_blocked_outright": 1,
+    "legit_step_up_rate": 0.0033,
+    "legit_blocks": 38,
+    "cost": 3915.0
+   },
+   "cutoffs": {
+    "step_up": 0.9863748468372945,
+    "block": 0.9986371963462775,
+    "train_cost": 3230.0
+   }
+  },
+  "gain_95ci": {
+   "1%": [
+    0.014,
+    0.212
+   ],
+   "5%": [
+    0.056,
+    0.252
+   ]
+  },
+  "example_explanations": [
+   {
+    "ts": "2020-07-06 09:22:08.938000",
+    "contributions": [
+     [
+      "new_country",
+      0.097
+     ],
+     [
+      "pat_ua",
+      0.091
+     ],
+     [
+      "new_device",
+      0.029
+     ],
+     [
+      "new_ua",
+      -0.008
+     ]
+    ]
+   },
+   {
+    "ts": "2020-07-09 20:38:22.813000",
+    "contributions": [
+     [
+      "new_country",
+      -0.467
+     ],
+     [
+      "pat_ua",
+      -0.203
+     ],
+     [
+      "new_device",
+      -0.044
+     ],
+     [
+      "new_browser",
+      -0.024
+     ]
+    ]
+   },
+   {
+    "ts": "2020-07-10 17:35:41.993000",
+    "contributions": [
+     [
+      "pat_ua",
+      -0.393
+     ],
+     [
+      "new_device",
+      -0.113
+     ],
+     [
+      "new_country",
+      0.046
+     ],
+     [
+      "first_login",
+      -0.027
+     ]
+    ]
+   },
+   {
+    "ts": "2020-07-10 18:23:12.407000",
+    "contributions": [
+     [
+      "pat_ua",
+      -0.334
+     ],
+     [
+      "new_country",
+      -0.293
+     ],
+     [
+      "new_ip",
+      -0.253
+     ],
+     [
+      "new_device",
+      0.041
+     ]
+    ]
+   },
+   {
+    "ts": "2020-07-20 12:42:51.747000",
+    "contributions": [
+     [
+      "pat_ua",
+      0.153
+     ],
+     [
+      "new_country",
+      0.066
+     ],
+     [
+      "new_device",
+      -0.017
+     ],
+     [
+      "new_os",
+      -0.009
+     ]
+    ]
+   }
+  ],
+  "cost": {
+   "missed_takeover": 100.0,
+   "legit_step_up": 1.0,
+   "legit_block": 25.0
+  }
+ }
+}

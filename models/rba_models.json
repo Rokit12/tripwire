@@ -1,0 +1,60 @@
+{
+ "alone": {
+  "features": [
+   "new_ip",
+   "new_asn",
+   "new_country",
+   "new_ua",
+   "new_browser",
+   "new_os",
+   "new_device",
+   "first_login"
+  ],
+  "params": {
+   "kind": "boosting",
+   "depth": 4,
+   "lr": 0.048875937985556096,
+   "leaf": 345,
+   "l2": 0.0014298540752625314
+  },
+  "val_average_precision": 0.061,
+  "cutoffs": {
+   "step_up": 0.554000449172192,
+   "block": 0.9864665228508948,
+   "train_cost": 8357.0
+  },
+  "sha256": "8d42ae8e63f829ac",
+  "trained_on": "2020-02-03 to 2020-06-30"
+ },
+ "with_meko": {
+  "features": [
+   "new_ip",
+   "new_asn",
+   "new_country",
+   "new_ua",
+   "new_browser",
+   "new_os",
+   "new_device",
+   "first_login",
+   "pat_ip",
+   "pat_asn_ua",
+   "pat_ua",
+   "pat_asn"
+  ],
+  "params": {
+   "kind": "boosting",
+   "depth": 3,
+   "lr": 0.06559419428558232,
+   "leaf": 387,
+   "l2": 0.0025596420901526653
+  },
+  "val_average_precision": 0.431,
+  "cutoffs": {
+   "step_up": 0.9863748468372945,
+   "block": 0.9986371963462775,
+   "train_cost": 3230.0
+  },
+  "sha256": "69c9f38e22980bda",
+  "trained_on": "2020-02-03 to 2020-06-30"
+ }
+}
