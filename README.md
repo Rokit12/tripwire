@@ -2,6 +2,8 @@
 
 **Theme 3 · Agentic fraud detection.** ~2,000 synthetic events over 14 days across login, device, support and transaction channels for 400 customers, with 20 planted account-takeover attempts from three groups (proxy "vipers", SIM-swappers, credential stuffers). Week 2 brings the same groups back with new victims and devices, reusing infrastructure.
 
+**Key tools:** **NetworkX** (links incidents into attacker rings by shared devices and networks).
+
 ## Contents
 
 1. [Overview](#overview)
