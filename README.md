@@ -2,6 +2,23 @@
 
 **Theme 3 · Agentic fraud detection.** ~2,000 synthetic events over 14 days across login, device, support and transaction channels for 400 customers, with 20 planted account-takeover attempts from three groups (proxy "vipers", SIM-swappers, credential stuffers). Week 2 brings the same groups back with new victims and devices, reusing infrastructure.
 
+## Contents
+
+1. [Overview](#overview)
+2. [Results](#results-offline)
+3. [Live with Claude on hosted Meko](#live-with-claude-on-hosted-meko)
+4. [Demo video](#demo-video)
+5. [Run](#run)
+6. [Setup](#setup)
+7. [Attacker rings with NetworkX](#attacker-rings-with-networkx)
+8. [How it's built](#how-its-built)
+9. [Models](#models)
+10. [What running on hosted Meko taught us](#what-running-on-hosted-meko-taught-us)
+11. [Meko plan limits](#meko-plan-limits)
+12. [Notes](#notes)
+
+## Overview
+
 ![Tripwire](docs/screenshots/tripwire.png)
 
 | Agent | Role |
@@ -31,11 +48,13 @@ Earlier live run (400 events, all 20 attacks; signals and patterns mapped onto o
 
 Three decisions explained from their Meko traces: [WALKTHROUGHS.md](WALKTHROUGHS.md) (`python -m tripwire.walkthroughs`). Every decision has **Explain this decision** and **Replay from Meko trace** in the UI.
 
-## Run
-```bash
-uvicorn tripwire.server:app --port 8003     # TRIPWIRE_MAX_EVENTS=600 for a smaller live run
-python -m tripwire.headless [--events 600]
-```
+## Live with Claude on hosted Meko
+
+Nov 29, 2026: hosted Meko (Standard tier) plus `claude-sonnet-5-5`, every model call real (0 fallbacks), [log](docs/live/tripwire-live-claude-2026-11-29.log).
+
+Same detection results as every earlier run (the model doesn't make the decisions): 10/10 attacks caught before takeover each week with Meko, against 8 and 10 without; week 2 caught 4.3 steps early. The three walkthroughs in [WALKTHROUGHS.md](tripwire/WALKTHROUGHS.md) were regenerated from this run's live traces and now open with the model's plain-language explanation of each decision.
+
+**Dec 1 rerun with the NetworkX ring analyst** ([log](docs/live/tripwire-live-claude-2026-12-01.log)): the graph found the same 2 attacker rings among 10 confirmed incidents on hosted Meko; detection identical (10/10 both weeks, $0 lost, week 2 caught 4.3 steps early).
 
 ## Demo video
 [docs/demo/tripwire.mp4](docs/demo/tripwire.mp4): narrated, captioned walk-through of every step (captions also in [tripwire.srt](docs/demo/tripwire.srt)). It is recorded from the dashboard on the local Meko stand-in, so anyone can regenerate it, and ends on the numbers from the live run on hosted Meko with Claude.
@@ -47,6 +66,11 @@ Narration is in `docs/demo/narration.json`. The voice is Piper (`pip install pip
 Shot list for a longer hand-recorded version:
 Playbook → week 1 (open the vipers change-phone step-up: three channels' signals in one trace) → analyst → week 2 (open a SIM-swap BLOCK at step 1: pattern matched on phone range + script) → scoreboard vs "no sharing" → explain + replay.
 
+## Run
+```bash
+uvicorn tripwire.server:app --port 8003     # TRIPWIRE_MAX_EVENTS=600 for a smaller live run
+python -m tripwire.headless [--events 600]
+```
 
 ## Setup
 
@@ -67,20 +91,6 @@ The analyst doesn't treat confirmed incidents one by one. It builds a graph ([Ne
 
 The ring step replaced an order-dependent merge ("join the first existing pattern that overlaps"), which could miss incidents linked only through a third one. Detection results are unchanged (10/10 caught both weeks, $0 lost). Per-channel anomaly models (for example scikit-learn's IsolationForest) were considered and left out: detection has no headroom here, and another score would only risk false positives.
 
-## Live with Claude on hosted Meko
-
-Nov 29, 2026: hosted Meko (Standard tier) plus `claude-sonnet-5-5`, every model call real (0 fallbacks), [log](docs/live/tripwire-live-claude-2026-11-29.log).
-
-Same detection results as every earlier run (the model doesn't make the decisions): 10/10 attacks caught before takeover each week with Meko, against 8 and 10 without; week 2 caught 4.3 steps early. The three walkthroughs in [WALKTHROUGHS.md](tripwire/WALKTHROUGHS.md) were regenerated from this run's live traces and now open with the model's plain-language explanation of each decision.
-
-**Dec 1 rerun with the NetworkX ring analyst** ([log](docs/live/tripwire-live-claude-2026-12-01.log)): the graph found the same 2 attacker rings among 10 confirmed incidents on hosted Meko; detection identical (10/10 both weeks, $0 lost, week 2 caught 4.3 steps early).
-
-## Models
-
-With `ANTHROPIC_API_KEY` set, agents call Claude (`claude-sonnet-5-5` by default; set `LLM_MODEL` to change it). Here the model explains each block, step-up or allow in plain words for a non-technical reader (dashboard and WALKTHROUGHS.md). What stays deterministic, so results are auditable and replayable: every risk score and decision: the guardian's thresholds over shared signals and remembered patterns.
-
-Without a key, each model call is replaced by deterministic text built from the same retrieved context, and tokens are estimated from the exact prompt. Every run with a key ends with a line like `llm: claude-sonnet-5-5 · 96 model calls · 0 fallbacks`. Any call that failed is counted as a fallback and its error is shown, never hidden. Extended thinking is off for these short, structured turns (`LLM_THINKING=1` turns it on).
-
 ## How it's built
 
 ```
@@ -93,6 +103,12 @@ scripts/       screenshots.py: runs the dashboard and captures docs/screenshots/
 ```
 
 Offline runs use `mekokit`'s local stand-in, which implements Meko's tool names and the response shapes verified on hosted Meko. Live runs use the same code against `https://mcp.mekodata.ai/mcp` (logs in [docs/live](docs/live)).
+
+## Models
+
+With `ANTHROPIC_API_KEY` set, agents call Claude (`claude-sonnet-5-5` by default; set `LLM_MODEL` to change it). Here the model explains each block, step-up or allow in plain words for a non-technical reader (dashboard and WALKTHROUGHS.md). What stays deterministic, so results are auditable and replayable: every risk score and decision: the guardian's thresholds over shared signals and remembered patterns.
+
+Without a key, each model call is replaced by deterministic text built from the same retrieved context, and tokens are estimated from the exact prompt. Every run with a key ends with a line like `llm: claude-sonnet-5-5 · 96 model calls · 0 fallbacks`. Any call that failed is counted as a fallback and its error is shown, never hidden. Extended thinking is off for these short, structured turns (`LLM_THINKING=1` turns it on).
 
 ## What running on hosted Meko taught us
 
