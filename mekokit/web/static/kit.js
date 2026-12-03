@@ -63,7 +63,8 @@ function fmt(v, unit) {
 }
 
 function renderScore(metrics) {
-  const cols = META.metric_columns;
+  // columns with no value yet (e.g. an optional step not run) are left out
+  const cols = META.metric_columns.filter(c => metrics.some(m => m.values && m.values[c] !== undefined));
   if (!metrics.length) { $("#scoreboard").innerHTML = ""; return; }
   $("#scoreboard").innerHTML = metrics.filter(m => !m.note).map(m => {
     const vals = cols.map(c => m.values[c]);

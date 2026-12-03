@@ -136,7 +136,7 @@ class SignalBus:
         out, ids = [], set()
         for m in hits:
             meta = m.get("metadata") or {}
-            if not trusted(m, {"risk_signal"}, {f"tripwire:{c}" for c in CHANNELS}, {"risk_signal": "RISK SIGNAL"}):
+            if not trusted(m, {"risk_signal"}, {f"tripwire:{c}" for c in CHANNELS} | {"tripwire:auth"}, {"risk_signal": "RISK SIGNAL"}):
                 continue
             if f"acct:{e['account']} " not in m["memory"] + " ":
                 continue

@@ -6,9 +6,18 @@
    "title": "Tripwire",
    "lines": [
     "Theme 3 · Agentic fraud detection",
-    "Account takeover leaves a trail. Our agents share it."
+    "Remember the attacker."
    ],
-   "say": "Tripwire. Account takeover attacks hit many accounts with the same devices, networks and scripts. One agent alone sees one account. Tripwire lets every fraud agent share what it has confirmed. This recording runs on the local Meko stand-in, so it is fast and repeatable. The closing card shows the numbers from the live run on hosted Meko with Claude."
+   "say": "Tripwire. In an account takeover, each fraud agent sees only its own channel. A new device looks harmless. A login from it looks unusual. A support call to change the phone number looks routine. Together, they are a takeover in progress. And the same groups come back with the same networks, phone ranges and scripts."
+  },
+  {
+   "do": "card",
+   "title": "The idea",
+   "lines": [
+    "Share every signal.",
+    "Remember every attacker."
+   ],
+   "say": "Tripwire makes Meko the fraud team's shared memory. Channel agents write risk signals that a guardian agent reads before every sensitive action. Confirmed attacks become patterns that every agent checks. This recording runs on the offline copy of Meko; the live results, which match it exactly, come at the end."
   },
   {
    "do": "step",
@@ -18,37 +27,111 @@
   {
    "do": "step",
    "step": "week1",
-   "say": "Week one streams about a thousand events. The attackers are new, so agents rely on the playbook."
+   "say": "Week one streams in. Login, device, support and transaction agents each write risk signals to Meko. At every sensitive action, the guardian reads all of them and decides to allow, ask for verification, or block."
+  },
+  {
+   "do": "item",
+   "match": "ev00116",
+   "say": "Here, a phone number change. The device, login and support signals were each low on their own. Read together from Meko, they add up to a step up check, instead of letting it through."
   },
   {
    "do": "step",
    "step": "analyst",
-   "say": "An analyst confirms incidents. NetworkX links them into attacker rings through shared devices and networks, and the confirmed patterns are saved to Meko."
+   "say": "Next, the analyst confirms the incidents and links them with NetworkX. Incidents that share networks, phone numbers or payees form one attacker ring, and each ring becomes a confirmed pattern in Meko, with no victim details."
   },
   {
    "do": "step",
    "step": "week2",
-   "say": "Week two, the same groups return with new victims and new devices. Agents now check confirmed patterns in Meko and block them."
+   "say": "In week two, the same groups return with new victims and new devices. Now the guardian also checks the confirmed patterns."
+  },
+  {
+   "do": "item",
+   "match": "ev01160",
+   "say": "This SIM swap is stopped at its very first support call. The support agent's own signal was moderate, but the request matched a known ring's network, phone range and script, so it's blocked."
+  },
+  {
+   "do": "term",
+   "title": "WALKTHROUGHS.md · In plain words (claude-sonnet-5-5)",
+   "lines": [
+    "# change_phone on acct_0264 · week 2 · BLOCK at risk 0.90",
+    "",
+    "We blocked the request to change the phone number on acct_0264. The request",
+    "matched a confirmed attack pattern we've already seen, sharing the same",
+    "network, phone number, and the same wording used in earlier takeover attempts.",
+    "On its own, the support-side signal was only moderate, and without that shared",
+    "record of the earlier attack, the system would have asked for extra",
+    "verification instead of blocking outright."
+   ],
+   "say": "Every decision is stored as a trace in Meko, and can be explained or replayed. Claude writes the plain language explanation for a non technical reader. The decision itself never depends on the model."
   },
   {
    "do": "step",
    "step": "baseline",
-   "say": "The baseline runs the same stream with no sharing, and the agents decide alone."
+   "say": "For comparison, the same stream runs again with no sharing, so each agent decides alone."
   },
   {
-   "do": "item",
-   "match": "block",
-   "say": "Here is a blocked login, with the confirmed pattern it matched and a plain language explanation."
+   "do": "step",
+   "step": "passkey",
+   "say": "A sixth step scores the same decisions with a stronger check: a passkey step up instead of a code sent to the phone."
+  },
+  {
+   "do": "passkey",
+   "phase": "customer",
+   "account": "acct_0032",
+   "decision": "ev00116",
+   "say": "A code goes to whoever holds the phone number, which after a SIM swap is the attacker. A passkey is Face ID or Touch ID on the customer's own device, verified with Duo's open source py web authn library. The face never leaves the phone. Here the customer sets up a passkey, then passes the check."
+  },
+  {
+   "do": "passkey",
+   "phase": "attacker",
+   "account": "acct_0032",
+   "decision": "ev00117",
+   "say": "Now the attacker, on their own phone after a SIM swap. It has no passkey for this account, so the check can't complete and the request stays on hold. The failed check is written to Meko as a risk signal that every agent reads on the account's next action."
+  },
+  {
+   "do": "term",
+   "title": "tripwire live run · hosted Meko · Dec 1, 2026",
+   "lines": [
+    "meko: cloud | events: 2037",
+    "analyst {'confirmed': 10, 'rings': 2}",
+    "",
+    "Caught before takeover  {'No sharing · wk1': 8,  'Meko · wk1': 10,",
+    "                         'No sharing · wk2': 10, 'Meko · wk2': 10}",
+    "Money lost              {'No sharing · wk1': 14119.26, 'Meko · wk1': 0}",
+    "Avg steps early         {'No sharing · wk2': 3.2, 'Meko · wk2': 4.3}",
+    "Legit blocks            0 in every column"
+   ],
+   "say": "And here is the full stream on hosted Meko. All two thousand and thirty seven events. NetworkX found two rings among ten confirmed incidents. Every number matched the offline run exactly."
   },
   {
    "do": "card",
-   "title": "Live run · hosted Meko + Claude Sonnet 5.5",
+   "title": "Results",
    "lines": [
-    "Attacker rings found: 2",
-    "Takeovers caught: 10 of 10, both weeks",
-    "Money lost: $0"
+    "Live on hosted Meko · week 1: caught 8 → 10, lost $14,119 → $0",
+    "Live on hosted Meko · week 2: stopped earlier, 3.2 → 4.3 moves",
+    "Simulated · passkeys alone also stop all 10, but later (2.5 in wk 1)",
+    "Simulated · Meko + passkey earliest: 3.6 and 4.3 · 0 customers blocked"
    ],
-   "say": "Live, Tripwire found two attacker rings, caught ten of ten takeovers in both weeks, and no money was lost."
+   "say": "On hosted Meko, sharing signals caught the two week one takeovers that succeed without it, saving fourteen thousand one hundred dollars, and in week two, remembered patterns stopped attacks earlier. In the simulation, passkeys on their own also stop every takeover, but later. Together with Meko, attacks are stopped earliest, and no legitimate customer is ever blocked."
+  },
+  {
+   "do": "card",
+   "title": "What is not done yet",
+   "lines": [
+    "The event stream is synthetic, and thresholds were tuned on it",
+    "Passkeys are tested with Chromium's virtual authenticator, not yet on a phone",
+    "Without sharing, week 2 also catches all 10; the gain is stopping them earlier"
+   ],
+   "say": "To be clear about the limits: the events are synthetic, and the guardian's thresholds were tuned on them. The passkey check is tested end to end with Chromium's virtual authenticator, not yet on a physical phone. And without sharing, week two still catches all ten attacks; the gain there is stopping them earlier."
+  },
+  {
+   "do": "card",
+   "title": "Tripwire",
+   "lines": [
+    "Confirm an attacker once. Every agent remembers them.",
+    "github.com/Rokit12/tripwire"
+   ],
+   "say": "Tripwire. Confirm an attacker once, and every agent remembers them. The code, tests, live logs and walkthroughs are on GitHub."
   }
  ]
 }

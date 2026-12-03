@@ -2,7 +2,7 @@
 
 **Theme 3 · Agentic fraud detection.** ~2,000 synthetic events over 14 days across login, device, support and transaction channels for 400 customers, with 20 planted account-takeover attempts from three groups (proxy "vipers", SIM-swappers, credential stuffers). Week 2 brings the same groups back with new victims and devices, reusing infrastructure.
 
-**Key tools:** **NetworkX** (links incidents into attacker rings by shared devices and networks).
+**Key tools:** **NetworkX** (links incidents into attacker rings by shared devices and networks) · **py_webauthn** (passkey step-up: Face ID, Touch ID or fingerprint on the customer's own device, which a SIM swap can't move).
 
 ## Contents
 
@@ -13,11 +13,12 @@
 5. [Run](#run)
 6. [Setup](#setup)
 7. [Attacker rings with NetworkX](#attacker-rings-with-networkx)
-8. [How it's built](#how-its-built)
-9. [Models](#models)
-10. [What running on hosted Meko taught us](#what-running-on-hosted-meko-taught-us)
-11. [Meko plan limits](#meko-plan-limits)
-12. [Notes](#notes)
+8. [Passkey step-up (Face ID, Touch ID) with py_webauthn](#passkey-step-up-face-id-touch-id-with-py_webauthn)
+9. [How it's built](#how-its-built)
+10. [Models](#models)
+11. [What running on hosted Meko taught us](#what-running-on-hosted-meko-taught-us)
+12. [Meko plan limits](#meko-plan-limits)
+13. [Notes](#notes)
 
 ## Overview
 
@@ -28,6 +29,7 @@
 | login / device / support / transaction agents | see only their own channel; write `RISK SIGNAL`s to `tripwire-signals` |
 | guardian | at each sensitive action reads every channel's signals + `CONFIRMED ATTACK PATTERN`s from `tripwire-patterns`, decides **allow / step-up / block**, explains why |
 | analyst | turns confirmed incidents into patterns (attacker networks, mule payees, phone ranges, support scripts), never victim details |
+| auth | runs the guardian's step-ups as passkey checks (Face ID / Touch ID via WebAuthn); a failed check becomes a `RISK SIGNAL [auth]` in `tripwire-signals` |
 
 Raw signals and confirmed patterns are in **separate datapacks**; only signals and patterns are saved as memories. The ATO playbook is in the patterns KB. A step-up after the attacker has hijacked recovery (phone, 2FA, password) is bypassed, as in real takeovers.
 
@@ -42,6 +44,18 @@ Raw signals and confirmed patterns are in **separate datapacks**; only signals a
 | Legit step-ups | 0 | 3 | 6 | 9 |
 | Legit blocks | 0 | 0 | 0 | 0 |
 
+**With passkey step-ups** (same decisions; see [Passkey step-up](#passkey-step-up-face-id-touch-id-with-py_webauthn)):
+
+| | Passkey only wk1 | Passkey only wk2 | Meko + passkey wk1 | Meko + passkey wk2 |
+|---|---:|---:|---:|---:|
+| Caught before takeover | 10 | 10 | **10** | **10** |
+| Money lost | $0 | $0 | **$0** | **$0** |
+| Avg steps early | 2.5 | 3.2 | **3.6** | **4.3** |
+| Legit step-ups (now a Face ID glance) | 0 | 3 | 6 | 9 |
+| Legit blocks | 0 | 0 | 0 | 0 |
+
+Passkeys alone also stop the two week-1 takeovers that succeed without sharing, but late (2.5 moves before the end). With Meko they are stopped earliest. The passkey is the safety net that can't be bypassed; Meko is what stops attacks sooner.
+
 Trade-off, stated plainly: sharing adds about a dozen step-up checks for legitimate customers on new devices (≈0.8% of legit events), never a block, in exchange for stopping every takeover earlier. Week-2 SIM-swap attempts are blocked at their very first support call by a remembered pattern.
 
 **Live on hosted Meko, full stream** (Standard tier, Nov 28, 2026, [log](docs/live/tripwire-live-2026-11-28.log)): all 2,037 events, signals and patterns in their own datapacks. **Every number in the table above matched exactly**, including week 2 caught 4.3 steps early with SIM-swap calls blocked by the remembered pattern. The run took 12 minutes and made about 1,700 Meko calls.
@@ -52,21 +66,18 @@ Three decisions explained from their Meko traces: [WALKTHROUGHS.md](WALKTHROUGHS
 
 ## Live with Claude on hosted Meko
 
-Nov 29, 2026: hosted Meko (Standard tier) plus `claude-sonnet-5-5`, every model call real (0 fallbacks), [log](docs/live/tripwire-live-claude-2026-11-29.log).
+Nov 29, 2026: hosted Meko (Standard tier) with `claude-sonnet-5-5` configured, [log](docs/live/tripwire-live-claude-2026-11-29.log). The detection run itself makes no model calls (the log shows `0 model calls`), because every decision is deterministic; Claude writes the plain-language explanations, on demand in the dashboard and in the walkthroughs.
 
-Same detection results as every earlier run (the model doesn't make the decisions): 10/10 attacks caught before takeover each week with Meko, against 8 and 10 without; week 2 caught 4.3 steps early. The three walkthroughs in [WALKTHROUGHS.md](tripwire/WALKTHROUGHS.md) were regenerated from this run's live traces and now open with the model's plain-language explanation of each decision.
+Same detection results as every earlier run: 10/10 attacks caught before takeover each week with Meko, against 8 and 10 without; week 2 caught 4.3 steps early. The three walkthroughs in [WALKTHROUGHS.md](tripwire/WALKTHROUGHS.md) were regenerated from this run's live traces and now open with the model's plain-language explanation of each decision.
 
 **Dec 1 rerun with the NetworkX ring analyst** ([log](docs/live/tripwire-live-claude-2026-12-01.log)): the graph found the same 2 attacker rings among 10 confirmed incidents on hosted Meko; detection identical (10/10 both weeks, $0 lost, week 2 caught 4.3 steps early).
 
 ## Demo video
-[docs/demo/tripwire.mp4](docs/demo/tripwire.mp4): narrated, captioned walk-through of every step (captions also in [tripwire.srt](docs/demo/tripwire.srt)). It is recorded from the dashboard on the local Meko stand-in, so anyone can regenerate it, and ends on the numbers from the live run on hosted Meko with Claude.
+[docs/demo/tripwire.mp4](docs/demo/tripwire.mp4): 3:43, narrated and captioned, including the passkey step-up. Regenerate it with:
 ```bash
 python scripts/demo_video.py          # add --live to record against hosted Meko and the model
 ```
-Narration is in `docs/demo/narration.json`. The voice is Piper (`pip install piper-tts`, set `PIPER_VOICE` to an .onnx voice), or espeak-ng if Piper is not installed. Needs ffmpeg and playwright's Chromium.
-
-Shot list for a longer hand-recorded version:
-Playbook → week 1 (open the vipers change-phone step-up: three channels' signals in one trace) → analyst → week 2 (open a SIM-swap BLOCK at step 1: pattern matched on phone range + script) → scoreboard vs "no sharing" → explain + replay.
+Needs ffmpeg, playwright's Chromium, and Piper (`pip install piper-tts`, set `PIPER_VOICE` to an .onnx voice) or espeak-ng.
 
 ## Run
 ```bash
@@ -92,6 +103,21 @@ Open the dashboard, press the numbered steps left to right, then click any item.
 The analyst doesn't treat confirmed incidents one by one. It builds a graph ([NetworkX](https://networkx.org)) of incidents and the infrastructure each used (networks, phones, payees), and each connected component is one **attacker ring**. A ring's pattern memory holds every member's infrastructure, so week 2 matches an attacker who returns on a phone number first seen in a *different* incident of the same ring. Script phrases ("new SIM") are kept in the pattern but never link incidents, because unrelated attackers use the same lines. On the week-1 data the graph finds 2 rings among 10 confirmed incidents, the two crews planted in the stream, without being told the crew labels. Each ring is saved to Meko as a `ring.json` artifact for audit.
 
 The ring step replaced an order-dependent merge ("join the first existing pattern that overlaps"), which could miss incidents linked only through a third one. Detection results are unchanged (10/10 caught both weeks, $0 lost). Per-channel anomaly models (for example scikit-learn's IsolationForest) were considered and left out: detection has no headroom here, and another score would only risk false positives.
+
+## Passkey step-up (Face ID, Touch ID) with py_webauthn
+
+A step-up used to be a code sent to the phone or 2FA on file. Once a SIM swapper has hijacked recovery, that code goes to the attacker, so the simulator counts such a step-up as bypassed. Tripwire's step-up is now a **passkey with user verification**: Face ID, Touch ID, an Android fingerprint or Windows Hello, through the WebAuthn standard, verified on the server with Duo Security's open-source [py_webauthn](https://github.com/duo-labs/py_webauthn).
+
+- **The biometric never leaves the customer's device.** The server receives a signature from the device's passkey and a flag saying the device verified the user. Tripwire requires that flag, so a passkey used without Face ID, Touch ID or a PIN is refused.
+- **A SIM swap can't move it.** The passkey is bound to the customer's own devices (and synced between them by Apple, Google or Microsoft), so an attacker who now controls the phone number still fails the check.
+- **A failed check is shared through Meko.** Every check is a trace in Meko, and a failed one is also written as a `RISK SIGNAL [auth]` that the guardian and every channel agent read on the account's next sensitive action. A check never completed on the device (no passkey for the account there, a failed biometric, or a cancel) counts too, with a lower severity, since it can be an honest cancel.
+- **Where it shows up.** The dashboard's sixth step, **Passkey step-up**, adds the two passkey columns to the scoreboard. Each step-up decision links to the customer page `/passkey?account=…&decision=…`, which enrols a passkey and runs the check. API: `/api/passkey/register/{begin,finish}`, `/api/passkey/stepup/{begin,finish,abandon}`, `/api/passkey/results`.
+
+**Tested end to end.** `tripwire/test_passkeys.py` runs the real WebAuthn ceremony in Chromium, with its built-in virtual authenticator standing in for Face ID: enrol a passkey, pass the step-up, refuse it when the biometric check fails, and refuse an attacker's device that has no passkey for the account, which reaches the server as a failed step-up. A further test checks that a failed check becomes a Meko risk signal the guardian reads.
+
+**In the simulation**, a passkey changes no agent decision, only whether a step-up can be bypassed, so the "+ passkey" columns are computed exactly from the same stored decisions rather than from a second run.
+
+**Not done yet:** tested with Chromium's virtual authenticator, not on a physical phone, and not on hosted Meko. Deploying it needs HTTPS (browsers allow WebAuthn without it only on `localhost`): set `TRIPWIRE_RP_ID` to your domain and `TRIPWIRE_ORIGIN` to the page's exact origin.
 
 ## How it's built
 

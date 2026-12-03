@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tripwire · verify it's you</title>
+<style>
+  :root { --ink:#0E1726; --paper:#F6F5F0; --muted:#4A5568; --accent:#F2A33A; --ok:#1F7A4D; --bad:#B42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         background:var(--ink); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); }
+  main { width:min(460px, 92vw); background:var(--paper); border-radius:16px; padding:32px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  p { margin:0 0 16px; color:var(--muted); }
+  label { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; }
+  input { width:100%; padding:10px 12px; border:1px solid #CFCBBF; border-radius:8px; font:inherit; background:#fff; }
+  button { width:100%; margin-top:16px; padding:12px; border:0; border-radius:10px; font:600 16px system-ui, sans-serif; cursor:pointer; }
+  #verify { background:var(--ink); color:var(--paper); }
+  #enrol { background:transparent; color:var(--ink); border:1px solid #CFCBBF; }
+  #status { margin-top:20px; padding:12px 14px; border-radius:10px; display:none; }
+  #status.ok { display:block; background:#E3F2EA; color:var(--ok); }
+  #status.bad { display:block; background:#FBE9E7; color:var(--bad); }
+  #status.info { display:block; background:#EDEBE4; color:var(--ink); }
+  .fine { font-size:13px; margin-top:20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Verify it's you</h1>
+  <p>A sensitive change on your account needs a quick check with Face ID, Touch ID or your device's fingerprint or PIN.</p>
+  <label for="account">Account</label>
+  <input id="account" autocomplete="username webauthn">
+  <label for="decision">Request</label>
+  <input id="decision" placeholder="optional, e.g. ev00116">
+  <button id="verify">Verify with Face ID / Touch ID</button>
+  <button id="enrol">Set up a passkey on this device</button>
+  <div id="status" role="status" aria-live="polite"></div>
+  <p class="fine">Your face or fingerprint never leaves this device. Tripwire only receives a signature from your passkey.</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+$("account").value = q.get("account") || "";
+$("decision").value = q.get("decision") || "";
+
+const b64u = {
+  toBytes: s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=")), c => c.charCodeAt(0)),
+  fromBytes: b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+};
+function show(kind, text) { const s = $("status"); s.className = kind; s.textContent = text; }
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.detail || r.statusText);
+  return j;
+}
+function credJSON(c) {
+  const r = c.response, out = { id: c.id, rawId: b64u.fromBytes(c.rawId), type: c.type,
+    clientExtensionResults: c.getClientExtensionResults(), authenticatorAttachment: c.authenticatorAttachment || undefined, response: {
+      clientDataJSON: b64u.fromBytes(r.clientDataJSON) } };
+  if (r.attestationObject) { out.response.attestationObject = b64u.fromBytes(r.attestationObject);
+    out.response.transports = r.getTransports ? r.getTransports() : []; }
+  if (r.authenticatorData) { out.response.authenticatorData = b64u.fromBytes(r.authenticatorData);
+    out.response.signature = b64u.fromBytes(r.signature);
+    if (r.userHandle) out.response.userHandle = b64u.fromBytes(r.userHandle); }
+  return out;
+}
+
+$("enrol").onclick = async () => {
+  try {
+    show("info", "Follow your device's prompt…");
+    const { challenge_id, options: o } = await post("/api/passkey/register/begin", { account: $("account").value });
+    o.challenge = b64u.toBytes(o.challenge); o.user.id = b64u.toBytes(o.user.id);
+    (o.excludeCredentials || []).forEach(c => c.id = b64u.toBytes(c.id));
+    const cred = await navigator.credentials.create({ publicKey: o });
+    await post("/api/passkey/register/finish", { challenge_id, credential: credJSON(cred) });
+    show("ok", "Passkey set up on this device.");
+  } catch (e) { show("bad", "Couldn't set up a passkey: " + e.message); }
+};
+
+$("verify").onclick = async () => {
+  let challenge_id = null;
+  try {
+    show("info", "Follow your device's prompt…");
+    const begun = await post("/api/passkey/stepup/begin", { account: $("account").value, decision: $("decision").value });
+    challenge_id = begun.challenge_id;
+    const o = begun.options;
+    o.challenge = b64u.toBytes(o.challenge);
+    (o.allowCredentials || []).forEach(c => c.id = b64u.toBytes(c.id));
+    let cred;
+    try { cred = await navigator.credentials.get({ publicKey: o }); }
+    catch (e) {  // no passkey for this account on this device, a failed biometric, or a cancel
+      await post("/api/passkey/stepup/abandon", { challenge_id, reason: e.name + ": " + e.message });
+      show("bad", "We couldn't verify you, so this request is on hold.");
+      return;
+    }
+    const res = await post("/api/passkey/stepup/finish", { challenge_id, credential: credJSON(cred) });
+    if (res.ok) show("ok", "Verified. You can continue.");
+    else show("bad", "We couldn't verify you, so this request is on hold. (" + res.reason + ")");
+  } catch (e) { show("bad", "Verification didn't complete: " + e.message); }
+};
+</script>
+</body>
+</html>

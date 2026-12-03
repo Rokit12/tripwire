@@ -1,79 +1,263 @@
 1
-00:00:01,139 --> 00:00:01,492
+00:00:01,152 --> 00:00:01,497
 Tripwire.
 
 2
-00:00:01,492 --> 00:00:06,082
-Account takeover attacks hit many accounts with the same devices, networks and scripts.
+00:00:01,497 --> 00:00:05,636
+In an account takeover, each fraud agent sees only its own channel.
 
 3
-00:00:06,082 --> 00:00:08,201
-One agent alone sees one account.
+00:00:05,636 --> 00:00:07,361
+A new device looks harmless.
 
 4
-00:00:08,201 --> 00:00:11,732
-Tripwire lets every fraud agent share what it has confirmed.
+00:00:07,361 --> 00:00:09,430
+A login from it looks unusual.
 
 5
-00:00:11,732 --> 00:00:16,676
-This recording runs on the local Meko stand-in, so it is fast and repeatable.
+00:00:09,430 --> 00:00:12,880
+A support call to change the phone number looks routine.
 
 6
-00:00:16,676 --> 00:00:19,501
-The closing card shows the numbers from the
+00:00:12,880 --> 00:00:15,294
+Together, they are a takeover in progress.
 
 7
-00:00:19,501 --> 00:00:21,973
-live run on hosted Meko with Claude.
+00:00:15,294 --> 00:00:20,124
+And the same groups come back with the same networks, phone ranges and scripts.
 
 8
-00:00:22,675 --> 00:00:26,579
-First, the account takeover playbook goes into a Meko knowledge base.
+00:00:20,827 --> 00:00:23,729
+Tripwire makes Meko the fraud team's shared memory.
 
 9
-00:00:27,281 --> 00:00:29,630
-Week one streams about a thousand events.
+00:00:23,729 --> 00:00:28,809
+Channel agents write risk signals that a guardian agent reads before every sensitive action.
 
 10
-00:00:29,630 --> 00:00:32,987
-The attackers are new, so agents rely on the playbook.
+00:00:28,809 --> 00:00:31,712
+Confirmed attacks become patterns that every agent checks.
 
 11
-00:00:33,687 --> 00:00:35,236
-An analyst confirms incidents.
+00:00:31,712 --> 00:00:35,340
+This recording runs on the offline copy of Meko; the
 
 12
-00:00:35,236 --> 00:00:39,109
-NetworkX links them into attacker rings through shared devices and
+00:00:35,340 --> 00:00:38,969
+live results, which match it exactly, come at the end.
 
 13
-00:00:39,109 --> 00:00:42,593
-networks, and the confirmed patterns are saved to Meko.
+00:00:39,670 --> 00:00:43,350
+First, the account takeover playbook goes into a Meko knowledge base.
 
 14
-00:00:43,296 --> 00:00:47,578
-Week two, the same groups return with new victims and new devices.
+00:00:44,053 --> 00:00:45,600
+Week one streams in.
 
 15
-00:00:47,578 --> 00:00:51,146
-Agents now check confirmed patterns in Meko and block them.
+00:00:45,600 --> 00:00:50,242
+Login, device, support and transaction agents each write risk signals to Meko.
 
 16
-00:00:51,850 --> 00:00:56,170
-The baseline runs the same stream with no sharing, and the agents decide alone.
+00:00:50,242 --> 00:00:54,111
+At every sensitive action, the guardian reads all of them
 
 17
-00:00:56,872 --> 00:00:59,312
-Here is a blocked login, with the confirmed
+00:00:54,111 --> 00:00:57,593
+and decides to allow, ask for verification, or block.
 
 18
-00:00:59,312 --> 00:01:01,752
-pattern it matched and a plain language explanation.
+00:00:58,295 --> 00:00:59,874
+Here, a phone number change.
 
 19
-00:01:02,455 --> 00:01:05,512
-Live, Tripwire found two attacker rings, caught ten of ten
+00:00:59,874 --> 00:01:03,665
+The device, login and support signals were each low on their own.
 
 20
-00:01:05,512 --> 00:01:08,263
-takeovers in both weeks, and no money was lost.
+00:01:03,665 --> 00:01:06,508
+Read together from Meko, they add up to a
+
+21
+00:01:06,508 --> 00:01:09,035
+step up check, instead of letting it through.
+
+22
+00:01:09,738 --> 00:01:13,975
+Next, the analyst confirms the incidents and links them with NetworkX.
+
+23
+00:01:13,975 --> 00:01:18,982
+Incidents that share networks, phone numbers or payees form one attacker ring, and
+
+24
+00:01:18,982 --> 00:01:23,604
+each ring becomes a confirmed pattern in Meko, with no victim details.
+
+25
+00:01:24,308 --> 00:01:28,801
+In week two, the same groups return with new victims and new devices.
+
+26
+00:01:28,801 --> 00:01:31,566
+Now the guardian also checks the confirmed patterns.
+
+27
+00:01:32,270 --> 00:01:35,953
+This SIM swap is stopped at its very first support call.
+
+28
+00:01:35,953 --> 00:01:39,636
+The support agent's own signal was moderate, but the request matched
+
+29
+00:01:39,636 --> 00:01:43,320
+a known ring's network, phone range and script, so it's blocked.
+
+30
+00:01:44,024 --> 00:01:46,608
+Every decision is stored as a trace in
+
+31
+00:01:46,608 --> 00:01:48,869
+Meko, and can be explained or replayed.
+
+32
+00:01:48,869 --> 00:01:52,421
+Claude writes the plain language explanation for a non technical reader.
+
+33
+00:01:52,421 --> 00:01:55,004
+The decision itself never depends on the model.
+
+34
+00:01:55,707 --> 00:01:58,506
+For comparison, the same stream runs again with
+
+35
+00:01:58,506 --> 00:02:00,955
+no sharing, so each agent decides alone.
+
+36
+00:02:01,659 --> 00:02:05,031
+A sixth step scores the same decisions with a stronger check: a
+
+37
+00:02:05,031 --> 00:02:08,123
+passkey step up instead of a code sent to the phone.
+
+38
+00:02:08,827 --> 00:02:11,748
+A code goes to whoever holds the phone number,
+
+39
+00:02:11,748 --> 00:02:14,344
+which after a SIM swap is the attacker.
+
+40
+00:02:14,344 --> 00:02:17,914
+A passkey is Face ID or Touch ID on the customer's
+
+41
+00:02:17,914 --> 00:02:21,484
+own device, verified with Duo's open source py web authn library.
+
+42
+00:02:21,484 --> 00:02:23,431
+The face never leaves the phone.
+
+43
+00:02:23,431 --> 00:02:27,001
+Here the customer sets up a passkey, then passes the check.
+
+44
+00:02:27,710 --> 00:02:30,826
+Now the attacker, on their own phone after a SIM swap.
+
+45
+00:02:30,826 --> 00:02:33,374
+It has no passkey for this account, so the
+
+46
+00:02:33,374 --> 00:02:35,923
+check can't complete and the request stays on hold.
+
+47
+00:02:35,923 --> 00:02:38,755
+The failed check is written to Meko as a risk
+
+48
+00:02:38,755 --> 00:02:41,586
+signal that every agent reads on the account's next action.
+
+49
+00:02:42,294 --> 00:02:45,563
+And here is the full stream on hosted Meko.
+
+50
+00:02:45,563 --> 00:02:48,106
+All two thousand and thirty seven events.
+
+51
+00:02:48,106 --> 00:02:51,013
+NetworkX found two rings among ten confirmed incidents.
+
+52
+00:02:51,013 --> 00:02:53,556
+Every number matched the offline run exactly.
+
+53
+00:02:54,262 --> 00:02:58,039
+On hosted Meko, sharing signals caught the two week one
+
+54
+00:02:58,039 --> 00:03:01,815
+takeovers that succeed without it, saving fourteen thousand one hundred
+
+55
+00:03:01,815 --> 00:03:05,591
+dollars, and in week two, remembered patterns stopped attacks earlier.
+
+56
+00:03:05,591 --> 00:03:10,500
+In the simulation, passkeys on their own also stop every takeover, but later.
+
+57
+00:03:10,500 --> 00:03:15,786
+Together with Meko, attacks are stopped earliest, and no legitimate customer is ever blocked.
+
+58
+00:03:16,507 --> 00:03:19,323
+To be clear about the limits: the events are
+
+59
+00:03:19,323 --> 00:03:22,138
+synthetic, and the guardian's thresholds were tuned on them.
+
+60
+00:03:22,138 --> 00:03:24,953
+The passkey check is tested end to end with
+
+61
+00:03:24,953 --> 00:03:27,769
+Chromium's virtual authenticator, not yet on a physical phone.
+
+62
+00:03:27,769 --> 00:03:30,584
+And without sharing, week two still catches all ten
+
+63
+00:03:30,584 --> 00:03:33,087
+attacks; the gain there is stopping them earlier.
+
+64
+00:03:33,802 --> 00:03:34,190
+Tripwire.
+
+65
+00:03:34,190 --> 00:03:37,684
+Confirm an attacker once, and every agent remembers them.
+
+66
+00:03:37,684 --> 00:03:41,566
+The code, tests, live logs and walkthroughs are on GitHub.

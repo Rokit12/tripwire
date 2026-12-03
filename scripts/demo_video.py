@@ -78,6 +78,27 @@ CARD_JS = """([title, lines]) => {
 }"""
 UNCARD_JS = "() => { const c = document.getElementById('demo-card'); if (c) c.remove(); }"
 
+# A terminal window for transcript excerpts. Line prefixes: "$ " command, "+ " good, "! " bad,
+# "* " highlight, "# " dim comment; anything else plain. Lines appear one after another.
+TERM_JS = """([title, lines, step]) => {
+  let c = document.getElementById('demo-card');
+  if (!c) { c = document.createElement('div'); c.id = 'demo-card'; document.body.appendChild(c); }
+  c.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;' +
+    'background:#0a0e16;font:400 21px/1.55 "DejaVu Sans Mono",monospace';
+  const esc = t => t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const col = {'$ ':'#e8edf6','+ ':'#7fd18b','! ':'#ff8a7a','* ':'#f2a65a','# ':'#7d8aa3'};
+  const rows = lines.map((l, i) => {
+    const k = l.slice(0, 2), c2 = col[k] || '#c9d3e3', body = col[k] && k !== '$ ' ? l.slice(2) : l;
+    return `<div style="color:${c2};opacity:0;animation:tl .25s ${i * step}ms forwards;white-space:pre-wrap">${esc(body) || '&nbsp;'}</div>`;
+  }).join('');
+  c.innerHTML = `<style>@keyframes tl{to{opacity:1}}</style>
+   <div style="width:1140px;background:#121a28;border:1px solid #26324a;border-radius:12px;overflow:hidden;box-shadow:0 20px 60px #0008">
+    <div style="padding:12px 18px;background:#1a2436;color:#9fb0cc;font:600 17px system-ui,sans-serif;display:flex;gap:8px;align-items:center">
+     <span style="width:12px;height:12px;border-radius:50%;background:#ff6b5e"></span><span style="width:12px;height:12px;border-radius:50%;background:#f5bf4f"></span><span style="width:12px;height:12px;border-radius:50%;background:#5ccb5f"></span>
+     <span style="margin-left:14px">${esc(title)}</span></div>
+    <div style="padding:24px 30px 30px">${rows}</div></div>`;
+}"""
+
 
 def main() -> None:
     ap = argparse.ArgumentParser()
@@ -91,6 +112,8 @@ def main() -> None:
     env = {**os.environ, "PYTHONPATH": str(ROOT), "DATA_DIR": str(work / "data")}
     if not args.live:
         env.update(MEKO_MODE="local", MEKO_API_KEY="", ANTHROPIC_API_KEY="")
+    # WebAuthn (passkey scenes) needs the page origin the server expects: localhost, not 127.0.0.1
+    env[f"{app.upper()}_ORIGIN"] = f"http://localhost:{args.port}"
 
     # 1. narration first, so every scene knows how long it must last
     scenes = spec["scenes"]
@@ -100,7 +123,7 @@ def main() -> None:
 
     srv = subprocess.Popen([sys.executable, "-m", "uvicorn", f"{app}.server:app", "--port", str(args.port)],
                            cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    base = f"http://127.0.0.1:{args.port}"
+    base = f"http://localhost:{args.port}"
     try:
         for _ in range(240):
             try:
@@ -115,6 +138,7 @@ def main() -> None:
                                 record_video_size={"width": W, "height": H})
             page = ctx.new_page()
             t0 = time.monotonic()
+            sc_state: dict = {}
             page.goto(base)
             page.wait_for_timeout(800)
             for sc in scenes:
@@ -122,6 +146,9 @@ def main() -> None:
                 kind = sc.get("do", "none")
                 if kind == "card":
                     page.evaluate(CARD_JS, [sc["title"], sc.get("lines", [])])
+                elif kind == "term":
+                    step_ms = int(min(900, max(150, sc["dur"] * 600 / max(1, len(sc["lines"])))))
+                    page.evaluate(TERM_JS, [sc["title"], sc["lines"], step_ms])
                 else:
                     page.evaluate(UNCARD_JS)
                 if kind == "step":
@@ -140,6 +167,30 @@ def main() -> None:
                         page.wait_for_timeout(900)
                         if sc.get("click"):
                             page.click(f'[data-ia="{sc["click"]}"]')
+                elif kind == "passkey":
+                    # a real WebAuthn ceremony; Chromium's virtual authenticator stands in for Face ID / Touch ID
+                    if "pk" not in sc_state:
+                        cdp = page.context.new_cdp_session(page)
+                        cdp.send("WebAuthn.enable")
+                        aid = cdp.send("WebAuthn.addVirtualAuthenticator", {"options": {
+                            "protocol": "ctap2", "transport": "internal", "hasResidentKey": True,
+                            "hasUserVerification": True, "isUserVerified": True,
+                            "automaticPresenceSimulation": True}})["authenticatorId"]
+                        sc_state["pk"] = (cdp, aid)
+                    cdp, aid = sc_state["pk"]
+                    page.goto(f"{base}/passkey?account={sc['account']}&decision={sc.get('decision', '')}")
+                    page.wait_for_timeout(1200)
+                    if sc["phase"] == "customer":
+                        page.click("#enrol")
+                        page.wait_for_function("document.getElementById('status').className === 'ok'", timeout=15000)
+                        page.wait_for_timeout(int(sc["dur"] * 400))
+                        page.click("#verify")
+                        page.wait_for_function("document.getElementById('status').className === 'ok'", timeout=15000)
+                    else:  # the attacker's phone: no passkey for this account on it
+                        cdp.send("WebAuthn.clearCredentials", {"authenticatorId": aid})
+                        page.wait_for_timeout(int(sc["dur"] * 300))
+                        page.click("#verify")
+                        page.wait_for_function("document.getElementById('status').className === 'bad'", timeout=15000)
                 elif kind == "scroll":
                     page.evaluate(f"window.scrollTo({{top: {sc.get('y', 0)}, behavior: 'smooth'}})")
                 remaining = sc["dur"] + 0.7 - (time.monotonic() - t0 - sc["start"])

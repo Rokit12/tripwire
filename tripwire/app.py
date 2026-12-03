@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import time
@@ -12,6 +13,7 @@ from mekokit import App, Ctx, Scope, kb, trusted
 from mekokit.explain import walkthrough
 
 from .agents import (CHANNELS, PAT, SENSITIVE, SIG, ChannelAgent, SignalBus, decide, indicators, pattern_matches)
+from .passkeys import Passkeys
 from .stream import build as build_stream
 
 HERE = Path(__file__).parent
@@ -55,8 +57,10 @@ class Tripwire(App):
         {"id": "analyst", "label": "Analyst confirms incidents", "sub": "→ confirmed patterns"},
         {"id": "week2", "label": "Stream week 2", "sub": "same groups, new victims & devices"},
         {"id": "baseline", "label": "Same stream, no sharing", "sub": "agents decide alone", "primary": False},
+        {"id": "passkey", "label": "Passkey step-up", "sub": "Face ID / Touch ID instead of SMS codes", "primary": False},
     ]
-    metric_columns = ["No sharing · wk1", "No sharing · wk2", "Meko · wk1", "Meko · wk2"]
+    metric_columns = ["No sharing · wk1", "No sharing · wk2", "Meko · wk1", "Meko · wk2",
+                      "Passkey only · wk1", "Passkey only · wk2", "Meko + passkey · wk1", "Meko + passkey · wk2"]
 
     def __init__(self, ctx: Ctx, max_events: int | None = None):
         super().__init__(ctx)
@@ -75,6 +79,11 @@ class Tripwire(App):
         self.db.execute("""CREATE TABLE IF NOT EXISTS decisions(mode TEXT, id TEXT, week INTEGER, action TEXT, risk REAL,
                            label TEXT, attack TEXT, step INTEGER, data TEXT, case_id TEXT, PRIMARY KEY(mode, id))""")
         self.db.execute("CREATE TABLE IF NOT EXISTS skipped(mode TEXT, id TEXT, attack TEXT, PRIMARY KEY(mode, id))")
+        self.db.execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)")
+        # biometric step-up (WebAuthn passkeys via py_webauthn); origin must match the page the customer uses
+        self.passkeys = Passkeys(self.db, rp_id=os.getenv("TRIPWIRE_RP_ID", "localhost"),
+                                 origin=os.getenv("TRIPWIRE_ORIGIN", "http://localhost:8003"))
+        self.scopes["auth"] = Scope(self.meko, "tripwire:auth", read={SIG}, write={SIG})
         self._fresh_state()
 
     def _fresh_state(self) -> None:
@@ -99,7 +108,17 @@ class Tripwire(App):
         self._stream("baseline", 1)
         self._stream("baseline", 2)
 
+    def do_passkey(self, _: dict) -> dict:
+        """Score the same decisions with passkey step-ups (see metrics); the customer page is /passkey."""
+        self.db.execute("INSERT OR REPLACE INTO settings VALUES('passkey_columns', '1')")
+        self.db.commit()
+        return {"columns": ["Passkey only", "Meko + passkey"], "customer_page": "/passkey"}
+
+    def _passkey_columns(self) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM settings WHERE key='passkey_columns'").fetchone())
+
     def reset(self) -> None:
+        self.db.execute("DELETE FROM settings")
         self.db.execute("DELETE FROM decisions")
         self.db.execute("DELETE FROM skipped")
         self.db.commit()
@@ -216,6 +235,28 @@ class Tripwire(App):
                          json.dumps(rec, default=str), case_id))
         return rec
 
+    # -- passkey step-up ------------------------------------------------------------------
+    def passkey_outcome(self, res: dict, device: str = "", net: str = "") -> dict:
+        """Write a passkey step-up to Meko: a trace always, and a RISK SIGNAL when it failed, so the
+        guardian and every channel agent see the failed biometric on the account's next action."""
+        case = self.tracer.case(f"stepup:{res['id']}", f"passkey step-up · {res['account']}")
+        case.step("auth", "verify passkey (WebAuthn, user verification required)",
+                  {"account": res["account"], "decision": res["decision"]}, res,
+                  ("customer verified: " if res["ok"] else "step-up FAILED: ") + res["reason"])
+        out = {**res}
+        if not res["ok"]:
+            e = {"id": f"pk-{res['id']}", "account": res["account"], "device": device or "unknown", "net": net or "unknown",
+                 "action": "passkey_failed", "ts": time.time()}
+            # an answer that fails verification weighs more than a check never completed (which can be a cancel)
+            sig = {"channel": "auth", "severity": 0.4 if res.get("abandoned") else 0.6,
+                   "detail": "passkey step-up failed (" + res["reason"][:80] + ")"}
+            out["signal_id"] = self.bus.write(self.scopes["auth"], e, sig, case)
+            case.step("auth", "share risk signal", {"datapack": SIG}, {"memory_id": out["signal_id"]},
+                      f"wrote RISK SIGNAL [auth] for {res['account']} so every agent sees the failed check", kind="memory_write")
+        case.close()
+        out["case_id"] = case.id
+        return out
+
     # -- analyst --------------------------------------------------------------------------
     def do_analyst(self, _: dict) -> dict:
         """Confirm week-1 incidents (blocked/stepped-up attempts plus customer-reported
@@ -286,7 +327,16 @@ class Tripwire(App):
                 if e.get("completes"):
                     c["amount"] = e["amount"]
         cols = {}
-        for mode, label in (("baseline", "No sharing"), ("meko", "Meko")):
+        # "+ passkey": the step-up is a passkey with user verification (Face ID / Touch ID / fingerprint) on
+        # the customer's own devices instead of a code sent to the phone or 2FA on file. It changes no
+        # agent decision, only whether a step-up can be bypassed: a SIM swap or 2FA reset doesn't move a
+        # device-bound passkey, so the attacker fails it. Computed from the same stored decisions: under
+        # passkeys an attack stops at its first block or step-up, and every decision before that point is
+        # identical, so this is exact, not a second run.
+        runs = [("baseline", "No sharing", False), ("meko", "Meko", False)]
+        if self._passkey_columns():
+            runs += [("baseline", "Passkey only", True), ("meko", "Meko + passkey", True)]
+        for mode, label, passkey in runs:
             for wk in (1, 2):
                 rows = [dict(r) for r in self.db.execute("SELECT mode, id, action, label, attack, step FROM decisions WHERE mode=? AND week=?", (mode, wk))]
                 if not rows:
@@ -296,7 +346,7 @@ class Tripwire(App):
                 for d in self.db.execute("SELECT attack, step, action, data FROM decisions WHERE mode=? AND attack!='' ORDER BY id", (mode,)):
                     if d["attack"] in stopped:
                         continue
-                    if d["action"] == "block" or (d["action"] == "step_up" and not json.loads(d["data"])["decision"].get("bypassed")):
+                    if d["action"] == "block" or (d["action"] == "step_up" and (passkey or not json.loads(d["data"])["decision"].get("bypassed"))):
                         stopped[d["attack"]] = d["step"]
                 att = [a for a, c in chains.items() if c["week"] == wk]
                 caught = [a for a in att if a in stopped]
@@ -317,7 +367,9 @@ class Tripwire(App):
                 row("Legit blocks", "fp_block", "lower"),
                 {"note": "Steps early = attacker steps still remaining in the kill chain when it was stopped (probe → foothold → recovery "
                          "hijack → payee → transfer). A step-up after the attacker hijacked recovery (phone/2FA/password) is bypassed. "
-                         "'No sharing' = the same channel agents deciding alone, without Meko."}]
+                         "'+ passkey' = the same decisions, with step-ups answered by a passkey (Face ID / Touch ID) on the customer's "
+                         "own device, which a SIM swap can't move, so no step-up is bypassed. Legit step-ups pass with a glance. "
+                         "'No sharing' = the same channel agents deciding alone, without Meko; 'Passkey only' = no sharing, with passkey step-ups."}]
 
     # -- read side ------------------------------------------------------------------------------
     def items(self) -> list[dict]:
@@ -352,6 +404,10 @@ class Tripwire(App):
                 {"title": "Event", "kind": "kv", "data": {k: e[k] for k in ("channel", "action", "amount", "payee", "text") if e.get(k)}},
                 {"title": "Same event, agents not sharing", "kind": "kv",
                  "data": {"decision without Meko": b["action"] if b else "not reached (attacker already stopped)" if e["attack"] else "allow"}},
+                *([{"title": "Customer verification (passkey step-up)", "kind": "kv",
+                    "data": {"page": f"/passkey?account={e['account']}&decision={e['id']}",
+                             "method": "Face ID / Touch ID / fingerprint via WebAuthn; a SIM swap can't move it"}}]
+                  if r["action"] == "step_up" else []),
                 {"title": "Ground truth (simulator; agents never see it)", "kind": "kv",
                  "data": {"label": e["label"], "attack": e["attack"] or "—", "kill-chain step": e["step"] or "—"}},
             ],

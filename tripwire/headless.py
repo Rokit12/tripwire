@@ -13,7 +13,7 @@ if __name__ == "__main__":
     print("meko:", app.meko.mode, "| events:", len(app.events), flush=True)
     app.reset(); app.tracer.reset()
     t0 = time.time()
-    for s in ("playbook", "week1", "analyst", "week2", "baseline"):
+    for s in ("playbook", "week1", "analyst", "week2", "baseline", "passkey"):
         if s == "week2" and app.meko.mode == "cloud":
             _time.sleep(15)  # hosted Meko's search index lag: let the last learnings become searchable
         print(s, app.run(s) or "ok", f"{time.time() - t0:.0f}s", flush=True)

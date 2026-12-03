@@ -6,3 +6,5 @@ anthropic>=0.40
 psycopg[binary]>=3.1
 pytest>=8
 networkx>=3.2
+webauthn>=2.0        # passkey step-up (py_webauthn, Duo Security)
+# playwright>=1.40   # optional: the end-to-end passkey test and the demo video (then: playwright install chromium)
