@@ -7,21 +7,23 @@
 ## Contents
 
 1. [Overview](#overview)
-2. [Results](#results-offline)
-3. [Live with Claude on hosted Meko](#live-with-claude-on-hosted-meko)
-4. [Demo video](#demo-video)
-5. [Run](#run)
-6. [Setup](#setup)
-7. [Attacker rings with NetworkX](#attacker-rings-with-networkx)
-8. [Passkey step-up (Face ID, Touch ID) with py_webauthn](#passkey-step-up-face-id-touch-id-with-py_webauthn)
-9. [Tested on third-party data: the RBA login data set](#tested-on-third-party-data-the-rba-login-data-set)
-10. [Learned cut-offs instead of hand-set thresholds](#learned-cut-offs-instead-of-hand-set-thresholds)
-11. [Claude as a grey-zone reviewer, measured](#claude-as-a-grey-zone-reviewer-measured)
-12. [How it's built](#how-its-built)
-13. [Models](#models)
-14. [What running on hosted Meko taught us](#what-running-on-hosted-meko-taught-us)
-15. [Meko plan limits](#meko-plan-limits)
-16. [Notes](#notes)
+2. [Architecture](#architecture)
+3. [Results](#results-offline)
+4. [Retrieval quality and Meko self-learning](#retrieval-quality-and-meko-self-learning)
+5. [Live with Claude on hosted Meko](#live-with-claude-on-hosted-meko)
+6. [Demo video](#demo-video)
+7. [Run](#run)
+8. [Setup](#setup)
+9. [Attacker rings with NetworkX](#attacker-rings-with-networkx)
+10. [Passkey step-up (Face ID, Touch ID) with py_webauthn](#passkey-step-up-face-id-touch-id-with-py_webauthn)
+11. [Tested on third-party data: the RBA login data set](#tested-on-third-party-data-the-rba-login-data-set)
+12. [Learned cut-offs instead of hand-set thresholds](#learned-cut-offs-instead-of-hand-set-thresholds)
+13. [Claude as a grey-zone reviewer, measured](#claude-as-a-grey-zone-reviewer-measured)
+14. [How it's built](#how-its-built)
+15. [Models](#models)
+16. [What running on hosted Meko taught us](#what-running-on-hosted-meko-taught-us)
+17. [Meko plan limits](#meko-plan-limits)
+18. [Notes](#notes)
 
 ## Overview
 
@@ -36,6 +38,28 @@
 | auth | runs the guardian's step-ups as passkey checks (Face ID / Touch ID via WebAuthn); a failed check becomes a `RISK SIGNAL [auth]` in `tripwire-signals` |
 
 Raw signals and confirmed patterns are in **separate datapacks**; only signals and patterns are saved as memories. The ATO playbook is in the patterns KB. A step-up after the attacker has hijacked recovery (phone, 2FA, password) is bypassed, as in real takeovers.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Channel agents
+    L[Login] & D[Device] & S[Support] & X[Transaction]
+  end
+  L & D & S & X -->|RISK SIGNAL| SIG[(tripwire-signals)]
+  G[Guardian] -->|reads all channels| SIG
+  G -->|context_search| PAT[(tripwire-patterns<br/>confirmed patterns + playbook KB)]
+  G --> DEC{allow / step-up / block}
+  DEC -->|step-up| PK[Passkey check<br/>py_webauthn, Face ID]
+  PK -->|failed| SIG
+  DEC -->|near a cut-off| RV[Claude reviewer<br/>may only tighten]
+  INC[Confirmed incidents] --> AN[Analyst<br/>NetworkX rings]
+  AN -->|one pattern per ring| PAT
+  DEC -.->|trace| TR[(tripwire-traces)]
+  SL[Meko self-learning] -.->|weak searches → context notes| PAT
+```
+
+Solid arrows are what agents read and write in Meko; dotted ones are traces and the self-learning loop.
 
 ## Results (offline)
 
@@ -67,6 +91,33 @@ Trade-off, stated plainly: sharing adds about a dozen step-up checks for legitim
 Earlier live run (400 events, all 20 attacks; signals and patterns mapped onto one shared datapack because the account could not create more): no sharing loses $14,119, with Meko $0, every attack caught before takeover, 0 legit blocks. Week 2 was caught 3.9 steps early instead of 4.3 because, in a shared datapack, confirmed patterns ranked 12th and 22nd behind risk signals with the same indicators, so week-2 SIM-swap calls were stepped up rather than blocked. That is the brief's reason for separate datapacks, measured; the guardian now searches deeper when the two share one.
 
 Three decisions explained from their Meko traces: [WALKTHROUGHS.md](WALKTHROUGHS.md) (`python -m tripwire.walkthroughs`). Every decision has **Explain this decision** and **Replay from Meko trace** in the UI.
+
+## Retrieval quality and Meko self-learning
+
+Every repo ships `mekokit/learning.py`, which uses Meko's self-learning tools on the hosted service. It runs in five steps:
+
+1. `selflearning_query_log` lists the agents' searches that Meko rated low or mid.
+2. For each one, Claude checks whether any stored memory or knowledge document answers it.
+3. If one does, the loop adds a `CONTEXT NOTE` memory that pairs the question with that answer word for word.
+4. `selflearning_verify` asks Meko to replay the original search and say whether its score went up.
+5. Eight held-out probes (`tripwire/probes.py`) score retrieval before and after, with hit@1, hit@3 and MRR. If those probes get worse, the loop deletes its own notes.
+
+Run on hosted Meko, 2026-12-04 ([json](docs/live/selflearning-cloud-2026-12-04.json)):
+
+| Probes (held out) | hit@1 | hit@3 | MRR |
+|---|---:|---:|---:|
+| Before · as agents ask today | 62% | 100% | 0.81 |
+| Before · as a plain question | 62% | 100% | 0.81 |
+| After loop · as agents ask today | 62% | 100% | 0.81 |
+| After loop · as a plain question | 62% | 100% | 0.81 |
+
+| Datapack (Meko's replay of real agent searches) | Weak searches | Note added | Score up | Mean score gain | Band up | Reached high |
+|---|---:|---:|---:|---:|---:|---:|
+| tripwire-patterns | 8 | 0 | 0 | – | 0 | 0 |
+
+Claude found no stored answer for any of the 8 weak searches, so the loop added nothing. These searches look for attack patterns that are not in the datapack yet. That is a gap in the content, not in the ranking.
+
+Run it yourself: `MEKO_MODE=cloud python -m mekokit.learning tripwire`. Use `--seed` for the local stand-in.
 
 ## Live with Claude on hosted Meko
 

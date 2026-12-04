@@ -1,0 +1,328 @@
+{
+ "rolled_back": {},
+ "app": "tripwire",
+ "meko": "cloud",
+ "model": "claude-sonnet-5-5",
+ "date": "2026-12-04",
+ "probes_before": {
+  "summary": {
+   "keywords": {
+    "n": 8,
+    "hit@1": 0.625,
+    "hit@3": 1.0,
+    "mrr": 0.812
+   },
+   "question": {
+    "n": 8,
+    "hit@1": 0.625,
+    "hit@3": 1.0,
+    "mrr": 0.812
+   }
+  },
+  "probes": {
+   "keywords": [
+    {
+     "q": "ATO kill chain steps",
+     "dp": "tripwire-patterns",
+     "rank": 2,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "step-up response verification",
+     "dp": "tripwire-patterns",
+     "rank": 2,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    },
+    {
+     "q": "block response confirmed pattern",
+     "dp": "tripwire-patterns",
+     "rank": 2,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "new phone travel guardrail",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "CONFIRMED ATTACK PATTERN device_enrolled",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "CONFIRMED ATTACK PATTERN script support change_phone",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "victim account details indicators guardrail",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "after recovery hijack payee transfer",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    }
+   ],
+   "question": [
+    {
+     "q": "What are the steps of an account takeover?",
+     "dp": "tripwire-patterns",
+     "rank": 2,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    },
+    {
+     "q": "When should the guardian require a step-up instead of allowing an action?",
+     "dp": "tripwire-patterns",
+     "rank": 2,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    },
+    {
+     "q": "When should an action be blocked outright?",
+     "dp": "tripwire-patterns",
+     "rank": 2,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    },
+    {
+     "q": "Should we block a customer just because they got a new phone or are travelling?",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "Which attacker network is linked to device enrolments in confirmed takeovers?",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    },
+    {
+     "q": "What support-call wording do SIM swappers use?",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    },
+    {
+     "q": "Can the victim's own account details be used as attacker indicators?",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "What does a takeover usually do after hijacking recovery?",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    }
+   ]
+  }
+ },
+ "probes_after": {
+  "summary": {
+   "keywords": {
+    "n": 8,
+    "hit@1": 0.625,
+    "hit@3": 1.0,
+    "mrr": 0.812
+   },
+   "question": {
+    "n": 8,
+    "hit@1": 0.625,
+    "hit@3": 1.0,
+    "mrr": 0.812
+   }
+  },
+  "probes": {
+   "keywords": [
+    {
+     "q": "ATO kill chain steps",
+     "dp": "tripwire-patterns",
+     "rank": 2,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "step-up response verification",
+     "dp": "tripwire-patterns",
+     "rank": 2,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    },
+    {
+     "q": "block response confirmed pattern",
+     "dp": "tripwire-patterns",
+     "rank": 2,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "new phone travel guardrail",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "CONFIRMED ATTACK PATTERN device_enrolled",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "CONFIRMED ATTACK PATTERN script support change_phone",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "victim account details indicators guardrail",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "after recovery hijack payee transfer",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    }
+   ],
+   "question": [
+    {
+     "q": "What are the steps of an account takeover?",
+     "dp": "tripwire-patterns",
+     "rank": 2,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    },
+    {
+     "q": "When should the guardian require a step-up instead of allowing an action?",
+     "dp": "tripwire-patterns",
+     "rank": 2,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    },
+    {
+     "q": "When should an action be blocked outright?",
+     "dp": "tripwire-patterns",
+     "rank": 2,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    },
+    {
+     "q": "Should we block a customer just because they got a new phone or are travelling?",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "Which attacker network is linked to device enrolments in confirmed takeovers?",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    },
+    {
+     "q": "What support-call wording do SIM swappers use?",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    },
+    {
+     "q": "Can the victim's own account details be used as attacker indicators?",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:185.107.56 phone:+316 script:lost_my_phone scr"
+    },
+    {
+     "q": "What does a takeover usually do after hijacking recovery?",
+     "dp": "tripwire-patterns",
+     "rank": 1,
+     "top": "CONFIRMED ATTACK PATTERN \u2014 account takeover; attacker infrastructure: net:102.89.34 payee:GB71MULE0090 phone:+447700 scr"
+    }
+   ]
+  }
+ },
+ "loops": [
+  {
+   "datapack": "tripwire-patterns",
+   "fixes": [
+    {
+     "query": "CONFIRMED ATTACK PATTERN net:79.125.132 payee:PAYEE635886 transfer",
+     "before": "mid",
+     "after": "mid",
+     "fixed": false,
+     "why": "no result answers it"
+    },
+    {
+     "query": "CONFIRMED ATTACK PATTERN net:175.103.123 payee:PAYEE634219 transfer",
+     "before": "mid",
+     "after": "mid",
+     "fixed": false,
+     "why": "no result answers it"
+    },
+    {
+     "query": "CONFIRMED ATTACK PATTERN net:133.139.12 payee:PAYEE731493 transfer",
+     "before": "mid",
+     "after": "mid",
+     "fixed": false,
+     "why": "no result answers it"
+    },
+    {
+     "query": "CONFIRMED ATTACK PATTERN net:75.94.220 payee:PAYEE278967 transfer",
+     "before": "mid",
+     "after": "mid",
+     "fixed": false,
+     "why": "no result answers it"
+    },
+    {
+     "query": "CONFIRMED ATTACK PATTERN net:146.219.29 login_ok",
+     "before": "mid",
+     "after": "mid",
+     "fixed": false,
+     "why": "no result answers it"
+    },
+    {
+     "query": "CONFIRMED ATTACK PATTERN net:146.219.29 payee:PAYEE011543 transfer",
+     "before": "mid",
+     "after": "mid",
+     "fixed": false,
+     "why": "no result answers it"
+    },
+    {
+     "query": "CONFIRMED ATTACK PATTERN net:79.125.132 payee:PAYEE635886 payee_add",
+     "before": "mid",
+     "after": "mid",
+     "fixed": false,
+     "why": "no result answers it"
+    },
+    {
+     "query": "CONFIRMED ATTACK PATTERN net:68.65.141 payee:PAYEE523689 transfer",
+     "before": "mid",
+     "after": "mid",
+     "fixed": false,
+     "why": "no result answers it"
+    }
+   ],
+   "tried": 8,
+   "noted": 0,
+   "score_up": 0,
+   "mean_lift": null,
+   "band_up": 0,
+   "fixed": 0
+  }
+ ],
+ "quality_before": {
+  "tripwire-patterns": {
+   "pct": 1,
+   "potential_pct": 100,
+   "searches": 666,
+   "high": 9
+  }
+ },
+ "quality_after": {
+  "tripwire-patterns": {
+   "pct": 1,
+   "potential_pct": 99,
+   "searches": 693,
+   "high": 9
+  }
+ }
+}
