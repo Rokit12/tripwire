@@ -4,6 +4,8 @@
 
 **Key tools:** **NetworkX** (links incidents into attacker rings by shared devices and networks) · **py_webauthn** (passkey step-up: Face ID, Touch ID or fingerprint on the customer's own device, which a SIM swap can't move) · **RBA login data set** + **Polars** (tested on 31M third-party logins) · **scikit-learn**, **Optuna**, **SHAP** (learned, cost-chosen cut-offs with per-decision explanations) · **Claude** as a grey-zone reviewer that may only tighten.
 
+**Live demo:** [rokit12.github.io/tripwire/](https://rokit12.github.io/tripwire/). It's a recorded run on hosted Meko with Claude: click the numbered steps to replay what the agents did, and open any item to see its Meko decision trace. To run it live, follow [Setup](#setup).
+
 ## Contents
 
 1. [Overview](#overview)
@@ -138,6 +140,12 @@ Needs ffmpeg, playwright's Chromium, and Piper (`pip install piper-tts`, set `PI
 ```bash
 uvicorn tripwire.server:app --port 8003     # TRIPWIRE_MAX_EVENTS=600 for a smaller live run
 python -m tripwire.headless [--events 600]
+```
+
+To record a run as a static demo page (this is how the live demo was made):
+
+```bash
+MEKO_MODE=cloud python -m mekokit.snapshot tripwire playbook week1 analyst week2 baseline passkey review --sleep-before week2 --out demo-site
 ```
 
 ## Setup

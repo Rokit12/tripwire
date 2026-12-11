@@ -3,6 +3,7 @@
 **Theme:** Theme 3 · Agentic fraud detection
 **One line:** Remember the attacker: fraud agents share every risk signal and confirmed attack pattern through Meko, behind a passkey step-up a SIM swap can't bypass.
 **Repository:** https://github.com/Rokit12/tripwire
+**Live demo:** https://rokit12.github.io/tripwire/ (recorded run on hosted Meko with Claude; click the steps to replay it)
 **Demo video:** [docs/demo/tripwire.mp4](docs/demo/tripwire.mp4) (3:25)
 **Pitch deck:** 16 slides (PDF uploaded with the submission)
 
