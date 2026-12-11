@@ -1,0 +1,129 @@
+{
+ "meta": {
+  "slug": "tripwire",
+  "name": "Tripwire",
+  "theme": "Theme 3 \u00b7 Agentic fraud detection",
+  "tagline": "account takeover leaves a trail; our agents share it",
+  "steps": [
+   {
+    "id": "playbook",
+    "label": "Load ATO playbook",
+    "sub": "patterns datapack KB"
+   },
+   {
+    "id": "week1",
+    "label": "Stream week 1",
+    "sub": "~1,000 events, unseen attackers"
+   },
+   {
+    "id": "analyst",
+    "label": "Analyst confirms incidents",
+    "sub": "\u2192 confirmed patterns"
+   },
+   {
+    "id": "week2",
+    "label": "Stream week 2",
+    "sub": "same groups, new victims & devices"
+   },
+   {
+    "id": "baseline",
+    "label": "Same stream, no sharing",
+    "sub": "agents decide alone",
+    "primary": false
+   },
+   {
+    "id": "passkey",
+    "label": "Passkey step-up",
+    "sub": "Face ID / Touch ID instead of SMS codes",
+    "primary": false
+   },
+   {
+    "id": "review",
+    "label": "Claude reviews grey zone",
+    "sub": "may only tighten or flag",
+    "primary": false
+   }
+  ],
+  "metric_columns": [
+   "No sharing \u00b7 wk1",
+   "No sharing \u00b7 wk2",
+   "Meko \u00b7 wk1",
+   "Meko \u00b7 wk2",
+   "Passkey only \u00b7 wk1",
+   "Passkey only \u00b7 wk2",
+   "Meko + passkey \u00b7 wk1",
+   "Meko + passkey \u00b7 wk2",
+   "Meko + Claude review \u00b7 wk1",
+   "Meko + Claude review \u00b7 wk2"
+  ],
+  "llm": "claude-sonnet-5-5",
+  "feed_title": "Decisions"
+ },
+ "steps": [
+  "playbook",
+  "week1",
+  "analyst",
+  "week2",
+  "baseline",
+  "passkey",
+  "review"
+ ],
+ "frames": 8,
+ "log": [
+  {
+   "step": "playbook",
+   "seconds": 0.1,
+   "result": {
+    "added_docs": 0,
+    "already_present": 1
+   }
+  },
+  {
+   "step": "week1",
+   "seconds": 364.5,
+   "result": null
+  },
+  {
+   "step": "analyst",
+   "seconds": 7.9,
+   "result": {
+    "confirmed": 10,
+    "rings": 2
+   }
+  },
+  {
+   "step": "week2",
+   "seconds": 293.9,
+   "result": null
+  },
+  {
+   "step": "baseline",
+   "seconds": 0.0,
+   "result": null
+  },
+  {
+   "step": "passkey",
+   "seconds": 0.0,
+   "result": {
+    "columns": [
+     "Passkey only",
+     "Meko + passkey"
+    ],
+    "customer_page": "/passkey"
+   }
+  },
+  {
+   "step": "review",
+   "seconds": 155.4,
+   "result": {
+    "reviewed": 100,
+    "tightened": 43,
+    "model": "claude-sonnet-5-5"
+   }
+  }
+ ],
+ "repo": "https://github.com/Rokit12/tripwire",
+ "recorded": "2026-12-11",
+ "meko_mode": "cloud",
+ "llm": "claude-sonnet-5-5"
+}
